@@ -87,6 +87,14 @@ export function useAnswerDrafts({
   const drop = useCallback(
     (itemId: string) => {
       if (!studentId || !setId) return;
+      window.clearTimeout(timers.current[itemId]);
+      delete timers.current[itemId];
+      setVersions((current) => {
+        if (!(itemId in current)) return current;
+        const next = { ...current };
+        delete next[itemId];
+        return next;
+      });
       setDrafts((current) => {
         const next = { ...current };
         delete next[itemId];

@@ -47,28 +47,7 @@ export class PracticePreferencesService {
   async patch(scope: StudentScope, input: unknown): Promise<PreferencesDTO> {
     await this.auth.requireStudentAccess(scope.actor, scope.studentId);
     const parsed = preferencesPatchSchema.parse(input);
-    if (parsed.strategy === "exam" || parsed.examProfileId) {
-      const profileId = parsed.examProfileId;
-      if (
-        parsed.strategy === "exam" &&
-        (!profileId ||
-          !getExamProfile(profileId, undefined, {
-            includeFixtures: process.env.NODE_ENV === "test",
-          }))
-      )
-        throw new AppError(
-          "VALIDATION",
-          422,
-          "考试配置无效或已失效，请选择替代配置",
-        );
-    }
     const current = await this.get(scope);
-    if (
-      parsed.expectedVersion &&
-      current.version !== parsed.expectedVersion &&
-      (await this.exists(scope.studentId))
-    )
-      throw new AppError("CONFLICT", 409, "偏好已更新，请刷新后重试");
     const next = {
       mode: parsed.mode === undefined ? current.mode : parsed.mode,
       strategy: parsed.strategy ?? current.strategy,
@@ -77,6 +56,18 @@ export class PracticePreferencesService {
           ? current.examProfileId
           : parsed.examProfileId,
     };
+    if (
+      next.strategy === "exam" &&
+      (!next.examProfileId ||
+        !getExamProfile(next.examProfileId, undefined, {
+          includeFixtures: process.env.NODE_ENV === "test",
+        }))
+    )
+      throw new AppError(
+        "VALIDATION",
+        422,
+        "考试配置无效或已失效，请选择替代配置",
+      );
     const row = (
       await this.db.pool.query<{
         version: number;
@@ -92,24 +83,23 @@ export class PracticePreferencesService {
            exam_profile_id=EXCLUDED.exam_profile_id,
            version=student_practice_preferences.version+1,
            updated_at=now()
+         WHERE $5::int IS NULL OR student_practice_preferences.version=$5::int
          RETURNING version, mode, strategy, exam_profile_id`,
-        [scope.studentId, next.mode, next.strategy, next.examProfileId],
+        [
+          scope.studentId,
+          next.mode,
+          next.strategy,
+          next.examProfileId,
+          parsed.expectedVersion ?? null,
+        ],
       )
-    ).rows[0]!;
+    ).rows[0];
+    if (!row) throw new AppError("CONFLICT", 409, "偏好已更新，请刷新后重试");
     return {
       version: row.version,
       mode: row.mode,
       strategy: row.strategy,
       examProfileId: row.exam_profile_id,
     };
-  }
-
-  private async exists(studentId: string) {
-    return !!(
-      await this.db.pool.query(
-        "SELECT 1 FROM student_practice_preferences WHERE student_id=$1",
-        [studentId],
-      )
-    ).rowCount;
   }
 }

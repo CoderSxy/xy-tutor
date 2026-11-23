@@ -372,7 +372,6 @@ export class MistakeService {
   ): Promise<MistakeDTO | undefined> {
     await this.auth.requireStudentAccess(scope.actor, scope.studentId);
     z.uuid().parse(assessmentId);
-    await this.rebuild(scope);
     const a = (
       await this.db.pool.query(
         "SELECT s.*,a.student_id,a.question_version_id,a.message_version_id,a.created_at AS attempt_at,q.id AS question_id,rel.origin_question_id,rel.origin_question_version_id,rel.verified AS relation_verified FROM assessments s JOIN attempts a ON a.id=s.attempt_id JOIN question_versions v ON v.id=a.question_version_id JOIN questions q ON q.id=v.question_id LEFT JOIN question_relations rel ON rel.variant_question_id=q.id WHERE s.id=$1 AND a.student_id=$2",
@@ -449,6 +448,7 @@ export class MistakeService {
         ],
       );
     });
+    await this.rebuild(scope);
     return this.get(scope, m.id);
   }
 
@@ -471,7 +471,7 @@ export class MistakeService {
   }
 
   async get(scope: StudentScope, id: string): Promise<MistakeDTO> {
-    await this.rebuild(scope);
+    await this.auth.requireStudentAccess(scope.actor, scope.studentId);
     z.uuid().parse(id);
     const r = (
       await this.db.pool.query(
@@ -487,7 +487,7 @@ export class MistakeService {
     scope: StudentScope,
     filter: MistakeListFilter = {},
   ): Promise<MistakeDTO[]> {
-    await this.rebuild(scope);
+    await this.auth.requireStudentAccess(scope.actor, scope.studentId);
     const r = await this.db.pool.query(
       `${MISTAKE_SELECT}
        WHERE m.student_id=$1
@@ -512,7 +512,7 @@ export class MistakeService {
     scope: StudentScope,
     filter: MistakeListFilter & { page?: number; pageSize?: number } = {},
   ): Promise<MistakePage> {
-    await this.rebuild(scope);
+    await this.auth.requireStudentAccess(scope.actor, scope.studentId);
     const page = Math.max(1, filter.page ?? 1);
     const pageSize = Math.min(50, Math.max(1, filter.pageSize ?? 20));
     const base = `m.student_id=$1

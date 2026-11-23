@@ -16,7 +16,12 @@ export function fetchPracticeSet(path: string) {
 
 export function createPracticeSet(
   path: string,
-  input: { requestKey: string; mode: PracticeMode; strategy?: "mixed" | "exam" },
+  input: {
+    requestKey: string;
+    mode: PracticeMode;
+    strategy?: "mixed" | "exam";
+    examProfileId?: string | null;
+  },
 ) {
   return api<PracticeSetDTO>(path, { method: "POST", ...jsonBody(input) });
 }

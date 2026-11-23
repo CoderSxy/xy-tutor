@@ -64,6 +64,7 @@ export function usePracticeSet(taskId?: string) {
                 requestKey: `create:${taskId}`,
                 mode: prefs.mode ?? (window.innerWidth < 768 ? "step" : "batch"),
                 strategy: prefs.strategy,
+                examProfileId: prefs.examProfileId,
               },
             );
             setSet(created);

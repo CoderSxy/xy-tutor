@@ -234,10 +234,10 @@ export class JobQueue {
         const assessmentId = job.payload.assessmentId;
         if (typeof assessmentId === "string")
           await client.query(
-            `UPDATE practice_submission_items i SET mistake_sync_state='queued',reason_code=NULL,updated_at=$3
+            `UPDATE practice_submission_items i SET mistake_sync_state='queued',reason_code=NULL,updated_at=$2
              FROM assessments s JOIN attempts a ON a.id=s.attempt_id
              WHERE s.id=$1 AND i.attempt_id=a.id AND i.mistake_sync_state='failed'`,
-            [assessmentId, now, now],
+            [assessmentId, now],
           );
       }
       await client.query("COMMIT");

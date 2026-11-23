@@ -80,6 +80,11 @@ export function PracticeStudyView({
   const [skipOpen, setSkipOpen] = useState(false);
   const [error, setError] = useState("");
   const [dockHeight, setDockHeight] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+
+  const run = (action: () => Promise<unknown>) => {
+    void action().catch((err) => setError(errorMessage(err)));
+  };
 
   useEffect(() => {
     setIntent(
@@ -122,7 +127,6 @@ export function PracticeStudyView({
       setError(errorMessage(err));
     }
   };
-
   const unanswered = set.items.filter(
     (item) => item.itemId && item.progress.submission === "unanswered",
   );
@@ -131,6 +135,8 @@ export function PracticeStudyView({
   );
 
   const submitBatch = async (skipRemaining: boolean) => {
+    if (submitting) return;
+    setSubmitting(true);
     try {
       const entries = unanswered.flatMap((item) => {
         const answer = item.itemId ? drafts.drafts[item.itemId] : undefined;
@@ -149,6 +155,8 @@ export function PracticeStudyView({
       for (const entry of entries) drafts.drop(entry.itemId);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -189,7 +197,7 @@ export function PracticeStudyView({
       <div className="practice-toolbar">
         <PracticeModeSwitch
           mode={set.mode}
-          onChange={(mode) => void practice.changeMode(mode)}
+          onChange={(mode) => run(() => practice.changeMode(mode))}
         />
         <Button
           variant="outline"
@@ -232,10 +240,12 @@ export function PracticeStudyView({
         <Button
           variant="outline"
           onClick={() =>
-            void practice.retry(
-              set.items
-                .filter((item) => (item.progress.grading === "failed" || item.progress.grading === "pending" || item.progress.mistakeSync === "failed") && item.itemId)
-                .map((item) => item.itemId!),
+            run(() =>
+              practice.retry(
+                set.items
+                  .filter((item) => (item.progress.grading === "failed" || item.progress.grading === "pending" || item.progress.mistakeSync === "failed") && item.itemId)
+                  .map((item) => item.itemId!),
+              ),
             )
           }
         >
@@ -287,7 +297,7 @@ export function PracticeStudyView({
               ? "当前范围题目不足"
               : "题目准备失败"
           }
-          onRetry={() => void practice.retryGeneration()}
+          onRetry={() => run(() => practice.retryGeneration())}
         />
       )}
       {set.generation === "ready" && cards}
@@ -304,7 +314,7 @@ export function PracticeStudyView({
             <Button variant="outline" onClick={() => setSkipOpen(false)}>
               继续作答
             </Button>
-            <Button onClick={() => void submitBatch(true)}>
+            <Button onClick={() => void submitBatch(true)} disabled={submitting}>
               确认跳过并交卷
             </Button>
           </div>
@@ -357,7 +367,7 @@ export function PracticeStudyView({
                 )}
               {set.mode === "batch" && task.status === "active" && (
                 <Button
-                  disabled={!ready}
+                  disabled={!ready || completed || submitting}
                   onClick={() =>
                     missing.length ? setSkipOpen(true) : void submitBatch(false)
                   }
@@ -370,7 +380,7 @@ export function PracticeStudyView({
           {completed && (
             <PracticeNextActions
               canContinue={set.canContinue}
-              onContinue={() => void practice.continueSet()}
+              onContinue={() => run(() => practice.continueSet())}
             />
           )}
           <label className="practice-intent">

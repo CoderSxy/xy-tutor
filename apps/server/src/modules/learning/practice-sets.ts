@@ -96,13 +96,14 @@ export class PracticeSetService {
       const generation = confirmed ? "preparing" : "awaiting_scope";
       const set = (
         await tx.query<{ id: string }>(
-          `INSERT INTO practice_sets(task_id,mode,strategy,exam_profile_id,policy_version,seed,scope_snapshot,blueprint,generation_status,version)
-           VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,1) RETURNING id`,
+          `INSERT INTO practice_sets(task_id,mode,strategy,exam_profile_id,exam_profile_version,policy_version,seed,scope_snapshot,blueprint,generation_status,version)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,1) RETURNING id`,
           [
             taskId,
             parsed.mode,
             parsed.strategy,
             parsed.examProfileId ?? null,
+            examProfile?.version ?? null,
             blueprint.policyVersion,
             seed,
             JSON.stringify({
@@ -188,30 +189,44 @@ export class PracticeSetService {
       )
         throw new AppError("CONFLICT", 409, "已有题目，不能更换本题组范围");
     }
-    await this.db.pool.query(
-      `UPDATE practice_sets SET generation_status=CASE WHEN $2::jsonb IS NOT NULL THEN 'preparing' WHEN scope_snapshot->>'confirmed'='true' THEN 'preparing' ELSE generation_status END,
-       scope_snapshot=CASE WHEN $2::jsonb IS NOT NULL THEN scope_snapshot || $2::jsonb ELSE scope_snapshot END,
-       blueprint=blueprint || '{"attempts":0}'::jsonb, version=version+1,updated_at=now()
-       WHERE id=$1 AND generation_status IN ('awaiting_scope','failed','insufficient_pool','preparing')`,
-      [
-        setId,
-        skillIds?.length ? JSON.stringify({ skillIds, confirmed: true }) : null,
-      ],
-    );
-    await this.db.pool.query(
-      "UPDATE practice_set_slots SET state='pending',reason_code=NULL WHERE set_id=$1 AND state='failed'",
-      [setId],
-    );
-    if (this.jobs)
-      await enqueueJob(this.db.pool, {
-        kind: "learning.practice-set",
-        dedupeKey: `learning.practice-set:${setId}:retry:${input.requestKey}`,
-        payload: {
+    await inTransaction(this.db, async (tx) => {
+      const locked = (
+        await tx.query<{ version: number }>(
+          "SELECT version FROM practice_sets WHERE id=$1 FOR UPDATE",
+          [setId],
+        )
+      ).rows[0];
+      if (!locked) throw new AppError("NOT_FOUND", 404, "题组不存在");
+      if (locked.version !== input.expectedVersion)
+        throw new AppError("CONFLICT", 409, "题组已更新，请刷新后重试");
+      const updated = await tx.query(
+        `UPDATE practice_sets SET generation_status=CASE WHEN $2::jsonb IS NOT NULL THEN 'preparing' WHEN scope_snapshot->>'confirmed'='true' THEN 'preparing' ELSE generation_status END,
+         scope_snapshot=CASE WHEN $2::jsonb IS NOT NULL THEN scope_snapshot || $2::jsonb ELSE scope_snapshot END,
+         blueprint=blueprint || '{"attempts":0}'::jsonb, version=version+1,updated_at=now()
+         WHERE id=$1 AND version=$3 AND generation_status IN ('awaiting_scope','failed','insufficient_pool','preparing')`,
+        [
           setId,
-          studentId: scope.studentId,
-          actorId: scope.actor.userId,
-        },
-      });
+          skillIds?.length ? JSON.stringify({ skillIds, confirmed: true }) : null,
+          input.expectedVersion,
+        ],
+      );
+      if (!updated.rowCount)
+        throw new AppError("CONFLICT", 409, "当前状态不能重新出题");
+      await tx.query(
+        "UPDATE practice_set_slots SET state='pending',reason_code=NULL WHERE set_id=$1 AND state='failed'",
+        [setId],
+      );
+      if (this.jobs)
+        await enqueueJob(tx, {
+          kind: "learning.practice-set",
+          dedupeKey: `learning.practice-set:${setId}:retry:${input.requestKey}`,
+          payload: {
+            setId,
+            studentId: scope.studentId,
+            actorId: scope.actor.userId,
+          },
+        });
+    });
     return this.get(scope, setId);
   }
 
@@ -342,7 +357,12 @@ export class PracticeSetService {
   ): Promise<ContinueResult> {
     const parsed = continueInputSchema.parse(input);
     const hash = createHash("sha256")
-      .update(JSON.stringify({ requestKey: parsed.requestKey }))
+      .update(
+        JSON.stringify({
+          requestKey: parsed.requestKey,
+          expectedVersion: parsed.expectedVersion,
+        }),
+      )
       .digest("hex");
     await this.get(scope, setId);
     const existing = await this.findContinuation(setId);
@@ -419,13 +439,14 @@ export class PracticeSetService {
       const confirmed = (previous.scope_snapshot.skillIds ?? []).length > 0;
       const created = (
         await tx.query<{ id: string }>(
-          `INSERT INTO practice_sets(task_id,mode,strategy,exam_profile_id,policy_version,seed,scope_snapshot,blueprint,generation_status,previous_set_id,version)
-           VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,1) RETURNING id`,
+          `INSERT INTO practice_sets(task_id,mode,strategy,exam_profile_id,exam_profile_version,policy_version,seed,scope_snapshot,blueprint,generation_status,previous_set_id,version)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,1) RETURNING id`,
           [
             task.id,
             current.mode,
             current.strategy,
             current.examProfileId,
+            examProfile?.version ?? null,
             blueprint.policyVersion,
             seed,
             JSON.stringify({
@@ -645,12 +666,18 @@ export class PracticeSetService {
       }
       if (!versionId) {
         const templates = (
-          await tx.query<{ family: string; version: number }>(
-            `SELECT family,version FROM question_templates WHERE skill_id=ANY($1::uuid[]) AND status='approved' AND approved_at IS NOT NULL AND approved_by IS NOT NULL ORDER BY family`,
+          await tx.query<{
+            family: string;
+            version: number;
+            skill_id: string | null;
+            difficulty_band: string;
+          }>(
+            `SELECT family,version,skill_id,difficulty_band FROM question_templates WHERE skill_id=ANY($1::uuid[]) AND status='approved' AND approved_at IS NOT NULL AND approved_by IS NOT NULL ORDER BY family`,
             [skills],
           )
         ).rows;
         let generated;
+        let generatedFrom: (typeof templates)[number] | undefined;
         for (let variant = 0; variant < 64 && !generated; variant++) {
           for (const template of templates) {
             if (!TEMPLATE_FORMS[slot.question_type]) continue;
@@ -675,6 +702,7 @@ export class PracticeSetService {
                 !excludedStems.has(normalize(candidate.stem))
               ) {
                 generated = candidate;
+                generatedFrom = template;
                 break;
               }
             } catch {
@@ -714,6 +742,35 @@ export class PracticeSetService {
               JSON.stringify({ source: "approved_template", seed: set.seed }),
             ],
           );
+          if (generatedFrom) {
+            const fingerprint = createHash("sha256")
+              .update(`${generated.stem}\u0000${generated.answer}`)
+              .digest("hex");
+            const entry = (
+              await tx.query<{ id: string }>(
+                `INSERT INTO question_bank_entries(
+                   question_version_id,difficulty_band,complexity_band,visibility,owner_id,
+                   source_type,source_ref,template_family,content_fingerprint,status,
+                   published_at,created_by)
+                 VALUES($1,$2,1,'owner_only',$3,'template',$4,$5,$6,'published',now(),$7)
+                 ON CONFLICT (question_version_id) DO NOTHING RETURNING id`,
+                [
+                  versionId,
+                  generatedFrom.difficulty_band,
+                  scope.studentId,
+                  `${generatedFrom.family}@${generatedFrom.version}`,
+                  generatedFrom.family,
+                  fingerprint,
+                  scope.actor.userId,
+                ],
+              )
+            ).rows[0];
+            if (entry)
+              await tx.query(
+                "INSERT INTO question_skill_links(entry_id,skill_id,is_primary) VALUES($1,$2,true)",
+                [entry.id, generatedFrom.skill_id],
+              );
+          }
         }
       }
       if (!versionId) {

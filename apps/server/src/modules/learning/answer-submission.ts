@@ -140,9 +140,13 @@ export class AnswerSubmissionService {
       }
     }
     const submissionId = await inTransaction(this.db, async (tx) => {
-      await tx.query("SELECT id FROM practice_sets WHERE id=$1 FOR UPDATE", [
-        setId,
-      ]);
+      const lockedSet = (
+        await tx.query<{ version: number; generation_status: string }>(
+          "SELECT version, generation_status FROM practice_sets WHERE id=$1 FOR UPDATE",
+          [setId],
+        )
+      ).rows[0];
+      if (!lockedSet) throw new AppError("NOT_FOUND", 404, "题组不存在");
       const replay = (
         await tx.query<{ id: string; payload_hash: string }>(
           "SELECT id, payload_hash FROM practice_submissions WHERE set_id=$1 AND request_key=$2",
@@ -154,6 +158,10 @@ export class AnswerSubmissionService {
           throw new AppError("CONFLICT", 409, "重复作答请求内容不同");
         return replay.id;
       }
+      if (lockedSet.version !== parsed.expectedVersion)
+        throw new AppError("CONFLICT", 409, "题组已更新，请刷新后重试");
+      if (lockedSet.generation_status !== "ready")
+        throw new AppError("CONFLICT", 409, "题组尚未就绪");
       if (parsed.finalize) {
         const prior = (
           await tx.query<{ task_item_id: string }>(

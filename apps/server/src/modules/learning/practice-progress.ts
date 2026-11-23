@@ -125,6 +125,21 @@ export async function refreshPracticeSetState(
     "UPDATE practice_sets SET submission_status=$2, updated_at=now() WHERE id=$1",
     [setId, progress.submission],
   );
+  const bySubmission = new Map<string, PracticeItemProgress[]>();
+  for (const item of items) {
+    if (!item.submissionId) continue;
+    const list = bySubmission.get(item.submissionId) ?? [];
+    list.push(item);
+    bySubmission.set(item.submissionId, list);
+  }
+  for (const [submissionId, list] of bySubmission) {
+    const state = computePracticeProgress({ items: list }).submission;
+    if (state === "open") continue;
+    await db.query(
+      "UPDATE practice_submissions SET state=$2, updated_at=now() WHERE id=$1 AND state IS DISTINCT FROM $2",
+      [submissionId, state],
+    );
+  }
   if (!progress.canContinue) return progress;
   const task = (
     await db.query(

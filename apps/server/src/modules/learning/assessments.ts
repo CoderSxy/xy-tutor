@@ -124,11 +124,18 @@ export class AssessmentService {
         a.answer_payload,
       );
       if (structured.method === "exact") {
-        const result = await this.commitStructuredAssessment(
+        const { result, created } = await this.commitStructuredAssessment(
           scope,
           a,
           structured,
         );
+        if (created)
+          await this.applyLearningOutcome(
+            scope,
+            attemptId,
+            a.question_version_id,
+            structured.correctness,
+          );
         await this.refreshLinkedSet(attemptId);
         return result;
       }
@@ -178,7 +185,7 @@ export class AssessmentService {
       verification: "verified" | "pending";
       method: "exact" | "independent" | "insufficient";
     },
-  ): Promise<AssessmentDTO> {
+  ): Promise<{ result: AssessmentDTO; created: boolean }> {
     const dependency = await this.hintDependency({
       studentId: attempt.student_id,
       taskId: attempt.task_id,
@@ -207,15 +214,18 @@ export class AssessmentService {
       if (current) {
         await this.enqueueSync(tx, scope, current.id);
         return {
-          id: current.id,
-          attemptId: attempt.id,
-          correctness: current.correctness,
-          verification: current.verification,
-          hintDependency: current.hintDependency,
-          reason:
-            current.verification === "verified"
-              ? "已复用已有评估"
-              : "依据不足或核验不一致，暂不能可靠判定",
+          created: false,
+          result: {
+            id: current.id,
+            attemptId: attempt.id,
+            correctness: current.correctness,
+            verification: current.verification,
+            hintDependency: current.hintDependency,
+            reason:
+              current.verification === "verified"
+                ? "已复用已有评估"
+                : "依据不足或核验不一致，暂不能可靠判定",
+          },
         };
       }
       const inserted = (
@@ -249,17 +259,39 @@ export class AssessmentService {
         ],
       );
       return {
-        id: inserted.id,
-        attemptId: attempt.id,
-        correctness: structured.correctness,
-        verification: structured.verification,
-        hintDependency: dependency,
-        reason:
-          structured.verification === "verified"
-            ? "按结构化答案规范自动比对"
-            : "依据不足或核验不一致，暂不能可靠判定",
+        created: true,
+        result: {
+          id: inserted.id,
+          attemptId: attempt.id,
+          correctness: structured.correctness,
+          verification: structured.verification,
+          hintDependency: dependency,
+          reason:
+            structured.verification === "verified"
+              ? "按结构化答案规范自动比对"
+              : "依据不足或核验不一致，暂不能可靠判定",
+        },
       };
     });
+  }
+
+  private async applyLearningOutcome(
+    scope: StudentScope,
+    attemptId: string,
+    questionVersionId: string,
+    correctness: Correctness,
+  ) {
+    if (this.learning?.diagnosis && correctness === "incorrect")
+      await this.learning.diagnosis.analyze(scope, attemptId);
+    if (!this.learning?.profiles) return;
+    const skills = await this.db.pool.query<{ skill_id: string }>(
+      `SELECT DISTINCT l.skill_id FROM question_bank_entries b
+       JOIN question_skill_links l ON l.entry_id=b.id AND l.is_primary
+       WHERE b.question_version_id=$1`,
+      [questionVersionId],
+    );
+    for (const { skill_id } of skills.rows)
+      await this.learning.profiles.rebuild(scope, skill_id);
   }
 
   private async deriveCandidate(
@@ -754,20 +786,12 @@ export class AssessmentService {
             : "依据不足或核验不一致，暂不能可靠判定",
       };
     if (!result) throw new AppError("CONFLICT", 409, "评估未写入");
-    if (this.learning?.diagnosis && checked.correctness === "incorrect") {
-      await this.learning.diagnosis.analyze(scope, a.id);
-    }
-    if (this.learning?.profiles) {
-      const skills = await this.db.pool.query<{ skill_id: string }>(
-        `SELECT DISTINCT l.skill_id FROM question_bank_entries b
-         JOIN question_skill_links l ON l.entry_id=b.id AND l.is_primary
-         WHERE b.question_version_id=$1`,
-        [a.question_version_id],
-      );
-      for (const { skill_id } of skills.rows) {
-        await this.learning.profiles.rebuild(scope, skill_id);
-      }
-    }
+    await this.applyLearningOutcome(
+      scope,
+      a.id,
+      a.question_version_id,
+      checked.correctness,
+    );
     return {
       id: result.id,
       attemptId: a.id,
