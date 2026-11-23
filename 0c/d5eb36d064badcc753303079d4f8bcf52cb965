@@ -1,0 +1,60 @@
+apps/web/src/features/practice/usePracticeSet.ts
+  s_ccf1668be0e139::t_e31acc7bf184d5 67
+apps/server/src/modules/learning/practice-sets.ts
+  s_ccf1668be0e139::t_55da28cf0d6209 99-100,106
+  s_ccf1668be0e139::t_b16ab1241a2ccf 442-443,449
+  s_ccf1668be0e139::t_7cf9f6b62eeceb 669-675,680
+  s_ccf1668be0e139::t_efa20b6238ba44 360-365
+  s_ccf1668be0e139::t_307da543de9f74 705
+  s_ccf1668be0e139::t_666d8d42f11d5c 745-773
+  s_ccf1668be0e139::t_efccd65c450b51 192-207,209-229
+apps/server/src/modules/learning/mistakes.ts
+  s_ccf1668be0e139::t_e20c4ef7f2974b 515
+  s_ccf1668be0e139::t_16a333e395c109 490
+  s_ccf1668be0e139::t_abb5820ad4758e 474
+  s_ccf1668be0e139::t_c21d441d56c345 451
+apps/server/src/modules/learning/assessments.ts
+  s_ccf1668be0e139::t_d5029ba07b8b84 127,132-138
+  s_ccf1668be0e139::t_7c47cf59ed2101 188
+  s_ccf1668be0e139::t_9d7dba78437b8a 262-273,278-294
+  s_ccf1668be0e139::t_9e51fa2aed6393 217-228
+  s_ccf1668be0e139::t_40894f8afa2e1a 789-794
+  s_ccf1668be0e139::t_26b8c3c19bb582 295-296
+apps/server/src/modules/learning/practice-preferences.ts
+  s_ccf1668be0e139::t_68263eaa332b63 59-70,86,88-94,96-97
+apps/web/src/features/practice/api.ts
+  s_ccf1668be0e139::t_af56f8b4e66ecc 19-24
+apps/server/src/modules/learning/answer-submission.ts
+  s_ccf1668be0e139::t_6aad4e4b5d55dd 143-149,161-164
+apps/server/src/jobs/queue.ts
+  s_ccf1668be0e139::t_e1c68db85be2a1 237,240
+apps/web/src/features/practice/PracticeStudyView.tsx
+  s_ccf1668be0e139::t_42492d47859d04 200
+  s_ccf1668be0e139::t_7121ccf390e92b 243-248
+  s_ccf1668be0e139::t_74e01d7f7e7523 370
+  s_ccf1668be0e139::t_873fc38fba99a0 383
+  s_ccf1668be0e139::t_947d99eceac3a9 300
+  s_ccf1668be0e139::t_00adbc2ea2072e 83-87
+  s_ccf1668be0e139::t_56d9c5e78c2ed9 138-139,158-159
+  s_ccf1668be0e139::t_8d4dc9b4c2e918 317
+apps/web/src/features/practice/useAnswerDrafts.ts
+  s_ccf1668be0e139::t_343511069ad351 90-97
+apps/server/src/modules/learning/practice-progress.ts
+  s_ccf1668be0e139::t_2ec46e30c8ed77 128-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0cd5eb36d064badcc753303079d4f8bcf52cb965",
+  "prompts": {},
+  "sessions": {
+    "s_ccf1668be0e139": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7d092b9b-ca6f-4e6d-be68-72e6d6c55543",
+        "model": "claude-sonnet-4-5"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
