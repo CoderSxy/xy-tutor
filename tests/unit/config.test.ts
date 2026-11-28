@@ -24,6 +24,7 @@ describe("configuration", () => {
       groupReferenceEnabled: false,
       practiceSetsEnabled: false,
       mobileStudyEnabled: false,
+      personalMemoryEnabled: false,
     });
   });
   it("parses explicit boolean flags", () => {
@@ -36,6 +37,7 @@ describe("configuration", () => {
       LEARNING_GROUP_REFERENCE_ENABLED: "true",
       PRACTICE_SETS_ENABLED: "true",
       MOBILE_STUDY_ENABLED: "true",
+      PERSONAL_MEMORY_ENABLED: "true",
     });
     expect(config.features).toEqual({
       selfCheckEnabled: true,
@@ -45,6 +47,7 @@ describe("configuration", () => {
       groupReferenceEnabled: true,
       practiceSetsEnabled: true,
       mobileStudyEnabled: true,
+      personalMemoryEnabled: true,
     });
   });
   it("rejects adaptive practice without self check", () =>
