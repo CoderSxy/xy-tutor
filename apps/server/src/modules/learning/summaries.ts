@@ -1,3 +1,4 @@
+import { enqueuePersonalMemory, memoryGeneration } from "../personal-memory/service.js";
 import { z } from "zod";
 import type {
   StudentScope,
@@ -25,6 +26,7 @@ export class SummaryService {
     readonly db: Database,
     readonly auth: AuthService,
     private gateway?: ModelGateway,
+    private personalMemory = false,
   ) {}
   private async facts(
     studentId: string,
@@ -72,6 +74,7 @@ export class SummaryService {
       ])
     ).rows[0];
     if (!task || task.status !== "completed") throw Error("TASK_NOT_COMPLETED");
+    const generation = this.personalMemory ? await memoryGeneration(this.db.pool, task.student_id) : undefined;
     const content = await this.facts(task.student_id, task.id);
     let model = "structured-facts-v1";
     if (this.gateway) {
@@ -123,6 +126,8 @@ export class SummaryService {
           "INSERT INTO summary_evidence(summary_id,kind,source_id,version_id) VALUES($1,$2,$3,$4)",
           [saved.id, e.kind, e.id, e.versionId ?? null],
         );
+      if (generation !== undefined)
+        await enqueuePersonalMemory(tx, task.student_id, task.id, saved.id, generation);
     });
   }
   async latest(

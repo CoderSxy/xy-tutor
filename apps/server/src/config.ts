@@ -19,6 +19,7 @@ const schema = z.object({
   LEARNING_GROUP_REFERENCE_ENABLED: booleanFlag,
   PRACTICE_SETS_ENABLED: booleanFlag,
   MOBILE_STUDY_ENABLED: booleanFlag,
+  PERSONAL_MEMORY_ENABLED: booleanFlag,
 });
 export type FeatureFlags = {
   selfCheckEnabled: boolean;
@@ -28,6 +29,7 @@ export type FeatureFlags = {
   groupReferenceEnabled: boolean;
   practiceSetsEnabled: boolean;
   mobileStudyEnabled: boolean;
+  personalMemoryEnabled?: boolean;
 };
 export type AppConfig = {
   env: "development" | "test" | "production";
@@ -50,6 +52,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     groupReferenceEnabled: c.LEARNING_GROUP_REFERENCE_ENABLED,
     practiceSetsEnabled: c.PRACTICE_SETS_ENABLED,
     mobileStudyEnabled: c.MOBILE_STUDY_ENABLED,
+    personalMemoryEnabled: c.PERSONAL_MEMORY_ENABLED,
   };
   if (features.adaptivePracticeEnabled && !features.selfCheckEnabled)
     throw new Error("Invalid configuration");

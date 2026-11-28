@@ -1,3 +1,4 @@
+import { PersonalMemoryPanel } from "../features/personal-memory/PersonalMemoryPanel";
 import { StudentAccess } from "./StudentAccess";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../lib/auth";
@@ -201,6 +202,7 @@ export function Profile() {
           )}
         </section>
       )}
+      {a.capabilities?.personalMemory && a.session?.studentId === a.studentId && <PersonalMemoryPanel />}
       <StudentAccess />
     </>
   );

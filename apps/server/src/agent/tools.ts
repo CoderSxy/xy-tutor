@@ -8,6 +8,7 @@ import { searchPublishedKnowledge } from "../modules/knowledge-base/search.js";
 import type { TutoringService } from "../modules/tutoring/service.js";
 import { nextActions } from "./prompts.js";
 export type TeachingServices = {
+  personalMemory?: boolean;
   practice?: (
     scope: StudentScope,
     taskId: string,

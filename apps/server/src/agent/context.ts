@@ -1,3 +1,4 @@
+import { PersonalMemoryService } from "../modules/personal-memory/service.js";
 import { AppError } from "../../../../packages/contracts/src/api.js";
 import { SummaryService } from "../modules/learning/summaries.js";
 import { KnowledgeService } from "../modules/learning/knowledge.js";
@@ -23,6 +24,7 @@ export type BuildContextOptions = {
   signal?: AbortSignal;
   perImageTokens?: number;
   imageBudgetTokens?: number;
+  personalMemory?: boolean;
 };
 export type TutorContext = {
   systemContext: string;
@@ -146,7 +148,10 @@ export async function buildContext(
       recentDeterminateCount: stats.recentDeterminateCount ?? 0,
     };
   });
-  const systemContext = JSON.stringify({
+  const memory = options.personalMemory
+    ? await new PersonalMemoryService(db).context(scope).catch(() => undefined)
+    : undefined;
+  const contextFacts = {
     学生: profile,
     知识点检索说明:
       "按学生问题调用 search_knowledge 检索已发布知识点，只引用工具实际返回的条目 ID、标题和总结；没有命中时说明依据不足。",
@@ -165,7 +170,14 @@ export async function buildContext(
     当前学情: knowledge,
     学习画像: learningProfiles,
     进度: profile.preferences.currentChapter ?? "未知，需要询问",
-  });
+  };
+  const withMemory = memory ? JSON.stringify({
+    ...contextFacts,
+    个人记忆: memory,
+    记忆说明: "记忆仅供个性化参考。学习观察是既往作答事实，不是掌握结论。以学生当前指示和已核验证据为准。",
+  }) : undefined;
+  const systemContext = withMemory && Buffer.byteLength(withMemory) <= budgetTokens - 2500
+    ? withMemory : JSON.stringify(contextFacts);
   if (Buffer.byteLength(systemContext) > budgetTokens - 2500)
     throw new AppError(
       "VALIDATION",

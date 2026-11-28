@@ -66,6 +66,7 @@ export class TutorExecutor implements RunExecutor {
           inputVersionId: run.input_version_id,
           signal,
           imageBudgetTokens: headroom,
+          personalMemory: this.services.personalMemory,
         },
       );
     } catch (error) {

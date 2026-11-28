@@ -1,3 +1,5 @@
+import { registerPersonalMemory } from "./modules/personal-memory/routes.js";
+import { PERSONAL_MEMORY_JOB, PersonalMemoryService, personalMemoryHandler } from "./modules/personal-memory/service.js";
 import { registerSelections } from "./modules/learning/selections.js";
 import Fastify from "fastify";
 import { SummaryService } from "./modules/learning/summaries.js";
@@ -259,7 +261,9 @@ export function buildApp(deps: AppDependencies) {
           profiles: deps.config!.features.adaptivePracticeEnabled ? profiles : undefined,
         },
       );
-      const summaries = new SummaryService(deps.database!, auth, deps.gateway);
+      const memoryEnabled = deps.config!.features.personalMemoryEnabled === true;
+      if (memoryEnabled) registerPersonalMemory(scoped, auth, new PersonalMemoryService(deps.database!));
+      const summaries = new SummaryService(deps.database!, auth, deps.gateway, memoryEnabled);
       const knowledge = new KnowledgeService(deps.database!, auth);
       const mistakes = new MistakeService(deps.database!, auth);
       const selection = deps.config!.features.adaptivePracticeEnabled
@@ -323,6 +327,7 @@ export function buildApp(deps: AppDependencies) {
         return {
           llmConfigured: !!deps.gateway,
           uploadsConfigured: !!deps.fileStore,
+          personalMemory: memoryEnabled,
           ocrConfigured: !!deps.ocr,
           images: modelSupportsImages(deps.gateway)
             ? "enabled-unverified"
@@ -371,6 +376,7 @@ export function buildApp(deps: AppDependencies) {
                       .parse(input),
                     includeArchived: true,
                   }),
+                personalMemory: memoryEnabled,
                 ...(tutoring ? { tutoring } : {}),
                 ...(selection
                   ? {
@@ -396,6 +402,7 @@ export function buildApp(deps: AppDependencies) {
               deps.gateway,
             ),
             "learning.summary": summaryHandler(summaries),
+            [PERSONAL_MEMORY_JOB]: memoryEnabled ? personalMemoryHandler(deps.database!) : async () => ({ skipped: true }),
             "learning.assess": assessmentHandler(assessment),
             "learning.mistake-sync": mistakeSyncHandler(mistakes),
             "learning.practice-set": practiceSetHandler(practiceSets),

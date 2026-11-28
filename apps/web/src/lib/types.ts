@@ -24,6 +24,7 @@ export type Session = {
 export type Capabilities = {
   llmConfigured: boolean;
   uploadsConfigured: boolean;
+  personalMemory?: boolean;
   ocrConfigured: boolean;
   images?: "enabled-unverified" | "disabled";
   timing?: "enabled" | "disabled";
