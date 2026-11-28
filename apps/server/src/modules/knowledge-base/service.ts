@@ -19,6 +19,7 @@ import {
 import type { PoolClient } from "pg";
 import type { JobQueue } from "../../jobs/queue.js";
 import { requireAdmin } from "../auth/policy.js";
+import type { KnowledgeEmbeddingService } from "./embedding.js";
 import { readDocument, snapshotKnowledge } from "./documents.js";
 import { escapeLike } from "./search.js";
 
@@ -161,6 +162,7 @@ export class KnowledgeBaseService {
     private db: Database,
     private queue: JobQueue,
     private modelConfigured: boolean,
+    private semantic?: KnowledgeEmbeddingService,
   ) {}
 
   async createBatch(actor: Actor, input: unknown): Promise<KnowledgeBatchDTO> {
@@ -455,7 +457,7 @@ export class KnowledgeBaseService {
         [actor.userId, JSON.stringify({ itemId: id })],
       );
       if (updated.status === "published")
-        updated.current_version_id = await snapshotKnowledge(tx, id);
+        updated.current_version_id = await this.publishVersion(tx, id);
       return itemDTO(updated);
     });
   }
@@ -523,7 +525,7 @@ export class KnowledgeBaseService {
             [candidate.id],
           );
           replaced.add(targetId);
-          updated.current_version_id = await snapshotKnowledge(tx, targetId);
+          updated.current_version_id = await this.publishVersion(tx, targetId);
           published.push(itemDTO(updated));
           continue;
         }
@@ -533,7 +535,7 @@ export class KnowledgeBaseService {
             [candidate.id],
           )
         ).rows[0]!;
-        updated.current_version_id = await snapshotKnowledge(tx, id);
+        updated.current_version_id = await this.publishVersion(tx, id);
         published.push(itemDTO(updated));
       }
       await tx.query(
@@ -542,6 +544,12 @@ export class KnowledgeBaseService {
       );
       return published;
     });
+  }
+
+  private async publishVersion(tx: PoolClient, id: string) {
+    const version = await snapshotKnowledge(tx, id);
+    await this.semantic?.enqueue(tx, id, version);
+    return version;
   }
 
   async withdrawItems(actor: Actor, ids: string[]): Promise<void> {

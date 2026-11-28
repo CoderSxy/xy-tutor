@@ -232,6 +232,13 @@
       "when": 1795881601000,
       "tag": "0032_personal_memory",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795881602000,
+      "tag": "0033_knowledge_embeddings",
+      "breakpoints": true
     }
   ]
 }

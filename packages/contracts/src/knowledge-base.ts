@@ -73,6 +73,7 @@ export type KnowledgeBatchDTO = {
 
 export type KnowledgeSearchHit = {
   id: string;
+  versionId?: string | null;
   title: string;
   summary: string;
 };
@@ -105,6 +106,7 @@ export const reparseInput = z
 export const searchInput = z
   .object({
     keywords: z.string().trim().min(1).max(255),
+    semanticTopic: z.string().trim().min(2).max(72).optional(),
     limit: z.number().int().min(1).max(8).default(5),
   })
   .strict();

@@ -1,3 +1,4 @@
+import type { KnowledgeEmbeddingService } from "../modules/knowledge-base/embedding.js";
 import { z } from "zod";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { Database } from "../../../../packages/db/src/client.js";
@@ -9,6 +10,7 @@ import type { TutoringService } from "../modules/tutoring/service.js";
 import { nextActions } from "./prompts.js";
 export type TeachingServices = {
   personalMemory?: boolean;
+  knowledgeEmbedding?: KnowledgeEmbeddingService;
   practice?: (
     scope: StudentScope,
     taskId: string,
@@ -107,13 +109,13 @@ export function createTeachingTools(
       "检索已发布知识点",
       searchInput,
       async (p) => {
-        const items = await searchPublishedKnowledge(db, searchInput.parse(p));
+        const items = await searchPublishedKnowledge(db, searchInput.parse(p), services.knowledgeEmbedding);
         return {
           status: items.length ? "found" : "insufficient_evidence",
-          items,
+          items: items.map((item) => ({ ...item, url: `/knowledge/${item.id}` })),
         };
       },
-      "检索已发布知识点。keywords 传学生的原问题或关键词，按标题和总结匹配。",
+      "检索已发布知识点。keywords 用于本地关键词查询。semanticTopic 可选，只填简短数学主题，例如等值分数。省略姓名、身份信息、图片或原始对话。引用时使用条目的 url。",
     ),
     tool(
       "get_material_question",

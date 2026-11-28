@@ -1,3 +1,4 @@
+import { createEmbeddingProvider } from "./modules/knowledge-base/embedding.js";
 import { createGateway } from "./agent/provider.js";
 import { createOcr } from "./jobs/parsers/ocr.js";
 import { createFileStore } from "./infra/oss.js";
@@ -11,6 +12,7 @@ const app = buildApp({
   database,
   config,
   gateway,
+  embedding: createEmbeddingProvider(process.env),
   fileStore: createFileStore(process.env),
   ocr: createOcr(process.env, gateway),
   enableJobs: true,

@@ -1,3 +1,4 @@
+import { KNOWLEDGE_EMBEDDING_JOB, KnowledgeEmbeddingService, type EmbeddingProvider } from "./modules/knowledge-base/embedding.js";
 import { registerPersonalMemory } from "./modules/personal-memory/routes.js";
 import { PERSONAL_MEMORY_JOB, PersonalMemoryService, personalMemoryHandler } from "./modules/personal-memory/service.js";
 import { registerSelections } from "./modules/learning/selections.js";
@@ -85,6 +86,7 @@ export type AppDependencies = {
   enableJobs?: boolean;
   canStartJobs?: () => Promise<boolean>;
   gateway?: ModelGateway;
+  embedding?: EmbeddingProvider;
 };
 export function buildApp(deps: AppDependencies) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
@@ -169,9 +171,10 @@ export function buildApp(deps: AppDependencies) {
       );
       registerUploads(scoped, uploads);
       const jobs = new JobQueue(deps.database!);
+      const knowledgeEmbedding = deps.embedding ? new KnowledgeEmbeddingService(deps.database!, deps.embedding) : undefined;
       registerKnowledgeBase(
         scoped,
-        new KnowledgeBaseService(deps.database!, jobs, !!deps.gateway),
+        new KnowledgeBaseService(deps.database!, jobs, !!deps.gateway, knowledgeEmbedding),
       );
       registerQuestionBank(scoped, {
         auth,
@@ -377,6 +380,7 @@ export function buildApp(deps: AppDependencies) {
                     includeArchived: true,
                   }),
                 personalMemory: memoryEnabled,
+                knowledgeEmbedding,
                 ...(tutoring ? { tutoring } : {}),
                 ...(selection
                   ? {
@@ -401,6 +405,7 @@ export function buildApp(deps: AppDependencies) {
               deps.ocr,
               deps.gateway,
             ),
+            [KNOWLEDGE_EMBEDDING_JOB]: (job, signal) => knowledgeEmbedding?.index(job.payload, signal) ?? Promise.resolve({ skipped: true }),
             "learning.summary": summaryHandler(summaries),
             [PERSONAL_MEMORY_JOB]: memoryEnabled ? personalMemoryHandler(deps.database!) : async () => ({ skipped: true }),
             "learning.assess": assessmentHandler(assessment),

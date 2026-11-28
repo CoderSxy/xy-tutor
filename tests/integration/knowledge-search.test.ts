@@ -85,7 +85,11 @@ it("hides pending and discarded items", async () =>
       summary: "统一分母",
       status: "published",
     });
-    await item({ title: "通分草稿", summary: "还没有确认", status: "pending_review" });
+    await item({
+      title: "通分草稿",
+      summary: "还没有确认",
+      status: "pending_review",
+    });
     await item({ title: "通分废弃", summary: "已经丢弃", status: "discarded" });
 
     const hits = await searchPublishedKnowledge(db, {
@@ -221,3 +225,144 @@ it("returns only the public fields of each hit", async () =>
     )[0]!;
     expect(Object.keys(hit).sort()).toEqual(["id", "summary", "title"]);
   }));
+
+it("queues published versions once and skips stale jobs before contacting the embedding provider", async () =>
+  withTestDb(async (db) => {
+    const { KnowledgeEmbeddingService } =
+      await import("../../apps/server/src/modules/knowledge-base/embedding.js");
+    const { KnowledgeBaseService } =
+      await import("../../apps/server/src/modules/knowledge-base/service.js");
+    const { JobQueue } = await import("../../apps/server/src/jobs/queue.js");
+    const admin = await new AuthService(db).createAdmin(
+      "embedding-admin",
+      password,
+    );
+    const calls: string[][] = [];
+    const semantic = new KnowledgeEmbeddingService(db, {
+      model: "test",
+      dimensions: 3,
+      embed: async (texts: string[]) => (
+        calls.push(texts),
+        texts.map(() => [1, 0, 0])
+      ),
+    });
+    const knowledge = new KnowledgeBaseService(
+      db,
+      new JobQueue(db),
+      false,
+      semantic,
+    );
+    const draft = await knowledge.createDraft(admin, {
+      title: "等值分数",
+      summary: "分子分母同比扩大",
+    });
+    expect(
+      (
+        await db.pool.query(
+          "SELECT id FROM jobs WHERE kind='knowledge.embedding'",
+        )
+      ).rowCount,
+    ).toBe(0);
+    const [published] = await knowledge.publishItems(admin, [draft.id]);
+    const {
+      rows: [job],
+    } = await db.pool.query(
+      "SELECT payload FROM jobs WHERE kind='knowledge.embedding'",
+    );
+    expect(job.payload).toMatchObject({
+      itemId: draft.id,
+      versionId: published?.versionId,
+    });
+    await semantic.index(job.payload, AbortSignal.timeout(5000));
+    await semantic.index(job.payload, AbortSignal.timeout(5000));
+    expect(calls).toHaveLength(1);
+    await knowledge.withdrawItems(admin, [draft.id]);
+    await semantic.index(job.payload, AbortSignal.timeout(5000));
+    expect(calls).toHaveLength(1);
+    expect(
+      await searchPublishedKnowledge(
+        db,
+        { keywords: "等值分数", semanticTopic: "同值分数" },
+        semantic,
+      ),
+    ).toEqual([]);
+  }));
+
+it("retains the keyword results when the embedding request fails", async () =>
+  withTestDb(async (db) => {
+    const { KnowledgeEmbeddingService } =
+      await import("../../apps/server/src/modules/knowledge-base/embedding.js");
+    const { item } = await source(db);
+    const id = await item({
+      title: "等值分数",
+      summary: "分子与分母乘以同一个非零数",
+    });
+    const semantic = new KnowledgeEmbeddingService(db, {
+      model: "failed",
+      dimensions: 3,
+      embed: async () => {
+        throw Error("timeout");
+      },
+    });
+    expect(
+      await searchPublishedKnowledge(
+        db,
+        { keywords: "等值分数", semanticTopic: "同值分数" },
+        semantic,
+      ),
+    ).toMatchObject([{ id }]);
+  }));
+
+it.skipIf(process.env.TEST_PGVECTOR !== "true")(
+  "finds a semantic-only result through pgvector and excludes withdrawn versions",
+  async () =>
+    withTestDb(async (db) => {
+      const { KnowledgeEmbeddingService } =
+        await import("../../apps/server/src/modules/knowledge-base/embedding.js");
+      const { KnowledgeBaseService } =
+        await import("../../apps/server/src/modules/knowledge-base/service.js");
+      const { JobQueue } = await import("../../apps/server/src/jobs/queue.js");
+      const admin = await new AuthService(db).createAdmin(
+        "semantic-admin",
+        password,
+      );
+      const semantic = new KnowledgeEmbeddingService(db, {
+        model: "vector-test",
+        dimensions: 3,
+        embed: async (texts) =>
+          texts.map((text) =>
+            text.includes("等值分数") || text === "同值有理数"
+              ? [1, 0, 0]
+              : [0, 1, 0],
+          ),
+      });
+      const knowledge = new KnowledgeBaseService(
+        db,
+        new JobQueue(db),
+        false,
+        semantic,
+      );
+      const relevant = await knowledge.createDraft(admin, {
+        title: "等值分数",
+        summary: "分子分母同比扩大",
+      });
+      const unrelated = await knowledge.createDraft(admin, {
+        title: "直角",
+        summary: "角度九十度",
+      });
+      await knowledge.publishItems(admin, [relevant.id, unrelated.id]);
+      const jobs = (
+        await db.pool.query(
+          "SELECT payload FROM jobs WHERE kind='knowledge.embedding'",
+        )
+      ).rows;
+      for (const job of jobs)
+        await semantic.index(job.payload, AbortSignal.timeout(5000));
+      const query = { keywords: "同值有理数", semanticTopic: "同值有理数" };
+      expect(await searchPublishedKnowledge(db, query, semantic)).toMatchObject(
+        [{ id: relevant.id, versionId: expect.any(String) }],
+      );
+      await knowledge.withdrawItems(admin, [relevant.id]);
+      expect(await searchPublishedKnowledge(db, query, semantic)).toEqual([]);
+    }),
+);
