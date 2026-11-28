@@ -431,14 +431,14 @@ export class KnowledgeBaseService {
         )
       ).rows[0];
       if (!item) throw new AppError("NOT_FOUND", 404, "知识点不存在");
+      if (item.status === "published")
+        throw new AppError("CONFLICT", 409, "请创建修订稿并确认发布");
       if (item.status === "discarded" || item.status === "withdrawn")
         throw new AppError("CONFLICT", 409, "已丢弃的知识点不能修改");
       const body =
         parsed.data.document === undefined
           ? null
           : readDocument(parsed.data.document);
-      if (body && item.status !== "pending_review")
-        throw new AppError("CONFLICT", 409, "已发布正文请创建修订稿");
       await this.validateImages(tx, body);
       const updated = (
         await tx.query<ItemRow>(
@@ -456,8 +456,6 @@ export class KnowledgeBaseService {
         "INSERT INTO audit_events(actor_id,action,details) VALUES($1,'knowledge.item.update',$2)",
         [actor.userId, JSON.stringify({ itemId: id })],
       );
-      if (updated.status === "published")
-        updated.current_version_id = await this.publishVersion(tx, id);
       return itemDTO(updated);
     });
   }

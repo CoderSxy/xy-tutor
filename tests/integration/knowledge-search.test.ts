@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { withTestDb } from "../helpers/database.js";
 import { AuthService } from "../../apps/server/src/modules/auth/service.js";
 import { searchPublishedKnowledge } from "../../apps/server/src/modules/knowledge-base/search.js";
@@ -304,6 +304,9 @@ it("retains the keyword results when the embedding request fails", async () =>
         throw Error("timeout");
       },
     });
+    const nearest = vi
+      .spyOn(semantic, "nearest")
+      .mockRejectedValue(new Error("timeout"));
     expect(
       await searchPublishedKnowledge(
         db,
@@ -311,6 +314,7 @@ it("retains the keyword results when the embedding request fails", async () =>
         semantic,
       ),
     ).toMatchObject([{ id }]);
+    expect(nearest).toHaveBeenCalledOnce();
   }));
 
 it.skipIf(process.env.TEST_PGVECTOR !== "true")(
@@ -326,15 +330,17 @@ it.skipIf(process.env.TEST_PGVECTOR !== "true")(
         "semantic-admin",
         password,
       );
+      const embed = vi.fn(async (texts: string[]) =>
+        texts.map((text) =>
+          text.includes("等值分数") || text === "同值有理数"
+            ? [1, 0, 0]
+            : [0, 1, 0],
+        ),
+      );
       const semantic = new KnowledgeEmbeddingService(db, {
         model: "vector-test",
         dimensions: 3,
-        embed: async (texts) =>
-          texts.map((text) =>
-            text.includes("等值分数") || text === "同值有理数"
-              ? [1, 0, 0]
-              : [0, 1, 0],
-          ),
+        embed,
       });
       const knowledge = new KnowledgeBaseService(
         db,
@@ -342,6 +348,9 @@ it.skipIf(process.env.TEST_PGVECTOR !== "true")(
         false,
         semantic,
       );
+      const query = { keywords: "同值有理数", semanticTopic: "同值有理数" };
+      expect(await searchPublishedKnowledge(db, query, semantic)).toEqual([]);
+      expect(embed).not.toHaveBeenCalled();
       const relevant = await knowledge.createDraft(admin, {
         title: "等值分数",
         summary: "分子分母同比扩大",
@@ -358,7 +367,6 @@ it.skipIf(process.env.TEST_PGVECTOR !== "true")(
       ).rows;
       for (const job of jobs)
         await semantic.index(job.payload, AbortSignal.timeout(5000));
-      const query = { keywords: "同值有理数", semanticTopic: "同值有理数" };
       expect(await searchPublishedKnowledge(db, query, semantic)).toMatchObject(
         [{ id: relevant.id, versionId: expect.any(String) }],
       );

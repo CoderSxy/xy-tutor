@@ -31,6 +31,11 @@ const validEvidence = `
     WHERE v.id=m.source_version_id AND v.version_no=msg.current_version
   ))
   AND NOT EXISTS (
+    SELECT 1 FROM learning_summaries old JOIN learning_summaries newer
+      ON newer.task_id=old.task_id AND newer.version_no>old.version_no
+    WHERE old.id=m.summary_id
+  )
+  AND NOT EXISTS (
     SELECT 1 FROM summary_evidence e
     WHERE e.summary_id=m.summary_id AND (
       EXISTS (SELECT 1 FROM evidence_invalidations i WHERE i.student_id=m.student_id AND i.evidence_version_id=e.version_id)
@@ -56,6 +61,29 @@ export async function memoryGeneration(
     [studentId],
   );
   return row?.generation;
+}
+
+export async function enqueueMemorySummaryRefresh(
+  tx: PoolClient,
+  studentId: string,
+  taskId: string | null,
+  assessmentId: string,
+) {
+  if (!taskId) return;
+  const {
+    rows: [settings],
+  } = await tx.query<{ generation: number }>(
+    `SELECT p.generation FROM personal_memory_settings p
+     JOIN learning_tasks t ON t.student_id=p.student_id
+     WHERE t.id=$1 AND t.student_id=$2 AND t.status='completed' AND t.deleted_at IS NULL AND p.enabled`,
+    [taskId, studentId],
+  );
+  if (!settings) return;
+  await enqueueJob(tx, {
+    kind: "learning.summary",
+    dedupeKey: `summary:memory-assessment:${assessmentId}`,
+    payload: { taskId, memoryGeneration: settings.generation, factsOnly: true },
+  });
 }
 
 export async function enqueuePersonalMemory(

@@ -1,4 +1,7 @@
-import { enqueuePersonalMemory, memoryGeneration } from "../personal-memory/service.js";
+import {
+  enqueuePersonalMemory,
+  memoryGeneration,
+} from "../personal-memory/service.js";
 import { z } from "zod";
 import type {
   StudentScope,
@@ -66,7 +69,11 @@ export class SummaryService {
       evidence,
     };
   }
-  async generate(input: { taskId: string }): Promise<void> {
+  async generate(input: {
+    taskId: string;
+    memoryGeneration?: number | null;
+    factsOnly?: boolean;
+  }): Promise<void> {
     z.uuid().parse(input.taskId);
     const task = (
       await this.db.pool.query("SELECT * FROM learning_tasks WHERE id=$1", [
@@ -74,10 +81,18 @@ export class SummaryService {
       ])
     ).rows[0];
     if (!task || task.status !== "completed") throw Error("TASK_NOT_COMPLETED");
-    const generation = this.personalMemory ? await memoryGeneration(this.db.pool, task.student_id) : undefined;
+    const enabledGeneration = this.personalMemory
+      ? await memoryGeneration(this.db.pool, task.student_id)
+      : undefined;
+    const generation =
+      input.memoryGeneration === undefined ||
+      input.memoryGeneration === enabledGeneration
+        ? enabledGeneration
+        : undefined;
+    if (input.factsOnly && generation === undefined) return;
     const content = await this.facts(task.student_id, task.id);
     let model = "structured-facts-v1";
-    if (this.gateway) {
+    if (this.gateway && !input.factsOnly) {
       try {
         const r = await this.gateway.complete(
           {
@@ -106,9 +121,11 @@ export class SummaryService {
       }
     }
     await inTransaction(this.db, async (tx) => {
-      await tx.query("SELECT id FROM learning_tasks WHERE id=$1 FOR UPDATE", [
-        task.id,
-      ]);
+      const active = await tx.query(
+        "SELECT 1 FROM learning_tasks WHERE id=$1 AND version=$2 AND status='completed' AND deleted_at IS NULL FOR UPDATE",
+        [task.id, task.version],
+      );
+      if (!active.rowCount) return;
       const version = (
         await tx.query(
           "SELECT COALESCE(MAX(version_no),0)+1 AS n FROM learning_summaries WHERE task_id=$1",
@@ -127,7 +144,13 @@ export class SummaryService {
           [saved.id, e.kind, e.id, e.versionId ?? null],
         );
       if (generation !== undefined)
-        await enqueuePersonalMemory(tx, task.student_id, task.id, saved.id, generation);
+        await enqueuePersonalMemory(
+          tx,
+          task.student_id,
+          task.id,
+          saved.id,
+          generation,
+        );
     });
   }
   async latest(

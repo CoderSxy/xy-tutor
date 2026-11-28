@@ -221,7 +221,7 @@ it("publishes pending items and lists them by status", async () =>
     }
   }));
 
-it("edits pending or published items but not discarded ones", async () =>
+it("edits only pending items and keeps published content behind draft approval", async () =>
   withTestDb(async (db) => {
     const f = await fixture(db);
     const { batchId, runId } = await f.source();
@@ -267,7 +267,7 @@ it("edits pending or published items but not discarded ones", async () =>
         headers,
         payload: { title: "已发布", summary: "更新后的总结" },
       });
-      expect(editPublished.statusCode).toBe(200);
+      expect(editPublished.statusCode).toBe(409);
       expect(
         (
           await db.pool.query(
@@ -275,7 +275,7 @@ it("edits pending or published items but not discarded ones", async () =>
             [published],
           )
         ).rows[0].summary,
-      ).toBe("更新后的总结");
+      ).toBe("旧总结");
 
       const editDiscarded = await app.inject({
         method: "PATCH",
@@ -288,7 +288,7 @@ it("edits pending or published items but not discarded ones", async () =>
       const audit = await db.pool.query(
         "SELECT details FROM audit_events WHERE action='knowledge.item.update'",
       );
-      expect(audit.rowCount).toBe(2);
+      expect(audit.rowCount).toBe(1);
       for (const row of audit.rows)
         expect(JSON.stringify(row.details)).not.toContain("更新后的总结");
     } finally {

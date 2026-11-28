@@ -1,3 +1,4 @@
+import { memoryGeneration } from "../personal-memory/service.js";
 import { z } from "zod";
 import { JobQueue } from "../../jobs/queue.js";
 import {
@@ -183,12 +184,14 @@ export class TaskService {
       );
       if (!result.rowCount)
         throw new AppError("CONFLICT", 409, "任务已更新，请刷新后重试");
-      if (v.status === "completed")
+      if (v.status === "completed") {
+        const generation = await memoryGeneration(tx, scope.studentId);
         await new JobQueue(this.db).enqueue(tx, {
           kind: "learning.summary",
           dedupeKey: `summary:${v.taskId}:${result.rows[0].version}`,
-          payload: { taskId: v.taskId },
+          payload: { taskId: v.taskId, memoryGeneration: generation ?? null },
         });
+      }
     });
     return this.resume(scope, v.taskId);
   }

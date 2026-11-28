@@ -1,3 +1,4 @@
+import { enqueueMemorySummaryRefresh } from "../personal-memory/service.js";
 import { z } from "zod";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import {
@@ -243,6 +244,12 @@ export class AssessmentService {
         )
       ).rows[0]!;
       await this.enqueueSync(tx, scope, inserted.id);
+      await enqueueMemorySummaryRefresh(
+        tx,
+        scope.studentId,
+        attempt.task_id,
+        inserted.id,
+      );
       await tx.query(
         `UPDATE practice_submission_items
          SET latest_assessment_id=$1,grading_state=$2,mistake_sync_state=$3,
@@ -757,6 +764,12 @@ export class AssessmentService {
       // The assessment and its synchronization event commit together. Model
       // calculation already happened before this short transaction.
       await this.enqueueSync(tx, scope, inserted.id);
+      await enqueueMemorySummaryRefresh(
+        tx,
+        scope.studentId,
+        a.task_id,
+        inserted.id,
+      );
       await tx.query(
         `UPDATE practice_submission_items
          SET latest_assessment_id=$1,grading_state=$2,mistake_sync_state=$3,

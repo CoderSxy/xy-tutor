@@ -263,13 +263,19 @@ export class KnowledgeEmbeddingService {
       /电话|住址|姓名|身份证|联系方式|\d{6,}/u.test(cleaned)
     )
       return [];
+    const { model, dimensions } = this.provider;
     const {
       rows: [available],
     } = await this.db.pool.query(
-      "SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='vector' AND n.nspname='public'",
+      `SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+       WHERE e.extname='vector' AND n.nspname='public'
+       AND EXISTS (
+         SELECT 1 FROM knowledge_embeddings k JOIN knowledge_items i ON i.current_version_id=k.version_id
+         WHERE i.status='published' AND k.model=$1 AND k.dimensions=$2 AND k.chunker_version=$3
+       )`,
+      [model, dimensions, CHUNKER_VERSION],
     );
     if (!available) return [];
-    const { model, dimensions } = this.provider;
     const [vector] = validateVectors(
       await this.provider.embed([cleaned], AbortSignal.timeout(QUERY_TIMEOUT)),
       1,

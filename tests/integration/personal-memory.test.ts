@@ -1,3 +1,5 @@
+import { AssessmentService } from "../../apps/server/src/modules/learning/assessments.js";
+import { summaryHandler } from "../../apps/server/src/jobs/summary-job.js";
 import { catalogFixture } from "../helpers/catalog.js";
 import { TaskService } from "../../apps/server/src/modules/learning/tasks.js";
 import { MessageService } from "../../apps/server/src/modules/conversations/messages.js";
@@ -155,5 +157,71 @@ it("deduplicates memory jobs and drops edited evidence and old generations", asy
     ).toHaveLength(1);
     await memory.remove(f.scope);
     await run();
+    expect(await memory.context(f.scope)).toBeUndefined();
+  }));
+
+it("refreshes an opted-in observation when a completed task is graded late", async () =>
+  withTestDb(async (db) => {
+    const f = await catalogFixture(db);
+    const memory = new PersonalMemoryService(db);
+    await memory.setEnabled(f.scope, true);
+    const tasks = new TaskService(db, f.auth, f.catalog);
+    const task = await tasks.create(f.scope, { kind: "free_question" });
+    const question = await tasks.addQuestion(f.scope, task.id, {
+      stem: "只填数值：1+1=?",
+      referenceAnswer: "2",
+      role: "original",
+    });
+    await db.pool.query(
+      "INSERT INTO question_references(question_version_id,answer,answer_type,requires_working,verification,evidence) VALUES($1,'2','number',false,'verified','{}')",
+      [question.questionVersionId],
+    );
+    const attempt = (
+      await db.pool.query(
+        "INSERT INTO attempts(student_id,task_id,question_version_id,request_key,answer) VALUES($1,$2,$3,'late-answer','3') RETURNING id",
+        [f.scope.studentId, task.id, question.questionVersionId],
+      )
+    ).rows[0];
+    await db.pool.query(
+      "UPDATE learning_tasks SET status='completed' WHERE id=$1",
+      [task.id],
+    );
+    const summaries = new SummaryService(db, f.auth, undefined, true);
+    await summaries.generate({ taskId: task.id });
+    const execute = async (
+      kind: string,
+      handler: ReturnType<typeof summaryHandler>,
+    ) => {
+      const {
+        rows: [job],
+      } = await db.pool.query(
+        "SELECT id,kind,payload FROM jobs WHERE kind=$1 ORDER BY created_at DESC LIMIT 1",
+        [kind],
+      );
+      expect(job).toBeDefined();
+      await handler(
+        { ...job, attempts: 1, leaseToken: "test" },
+        AbortSignal.timeout(5000),
+      );
+    };
+    await execute("learning.personal-memory", personalMemoryHandler(db));
+    expect(await memory.context(f.scope)).toBeUndefined();
+    const result = await new AssessmentService(
+      db,
+      f.auth,
+      f.catalog,
+    ).assessAttempt(f.scope, attempt.id);
+    expect(result).toMatchObject({
+      correctness: "incorrect",
+      verification: "verified",
+    });
+    await execute("learning.summary", summaryHandler(summaries));
+    await execute("learning.personal-memory", personalMemoryHandler(db));
+    expect(await memory.context(f.scope)).toMatchObject({
+      scenes: [{ correct: 0, incorrect: 1 }],
+    });
+    await memory.remove(f.scope);
+    await execute("learning.summary", summaryHandler(summaries));
+    await execute("learning.personal-memory", personalMemoryHandler(db));
     expect(await memory.context(f.scope)).toBeUndefined();
   }));
