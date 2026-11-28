@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import {
   BookOpen,
+  ChevronLeft,
   House,
+  Menu,
   NotebookPen,
   Files,
   History,
@@ -13,6 +15,7 @@ import {
   UserRound,
   Library,
   Target,
+  X,
 } from "lucide-react";
 import { Button } from "./ui/button";
 
@@ -87,6 +90,7 @@ export function AppShell({
   onLogout?: () => void;
 }) {
   const { pathname } = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const tabs = mode === "admin" ? adminTabs : studentTabs;
   const studying = pathname.startsWith("/study/");
   return (
@@ -94,15 +98,40 @@ export function AppShell({
       <a className="skip-link" href="#main-content">
         跳到主要内容
       </a>
-      <aside className="sidebar">
-        <Link className="brand" to="/">
-          <BookOpen size={20} />
-          <span>XY Tutor</span>
-        </Link>
+      {mobileMenuOpen && (
+        <div
+          className="mobile-drawer-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <aside className={`sidebar${mobileMenuOpen ? " is-mobile-open" : ""}`}>
+        <div className="sidebar-top">
+          <Link className="brand" to="/" onClick={() => setMobileMenuOpen(false)}>
+            <span className="brand-badge" aria-hidden="true">
+              <BookOpen size={18} />
+            </span>
+            <span className="brand-text">XY Tutor</span>
+          </Link>
+          <button
+            type="button"
+            className="sidebar-mobile-close"
+            aria-label="关闭菜单"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            <X size={20} />
+          </button>
+        </div>
         <nav aria-label="主导航">
           <p className="nav-label">学习</p>
           {nav.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === "/"} title={label}>
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              title={label}
+              onClick={() => setMobileMenuOpen(false)}
+            >
               <Icon size={18} />
               <span>{label}</span>
             </NavLink>
@@ -111,7 +140,12 @@ export function AppShell({
             <>
               <p className="nav-label">管理</p>
               {adminNav.map(({ to, label, icon: Icon }) => (
-                <NavLink key={to} to={to} title={label}>
+                <NavLink
+                  key={to}
+                  to={to}
+                  title={label}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
                   <Icon size={18} />
                   <span>{label}</span>
                 </NavLink>
@@ -129,7 +163,10 @@ export function AppShell({
             <Button
               size="icon"
               variant="ghost"
-              onClick={onLogout}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onLogout();
+              }}
               aria-label="退出登录"
             >
               <LogOut size={16} />
@@ -142,14 +179,26 @@ export function AppShell({
           {studying ? (
             <>
               <Link className="context-back" to="/">
-                返回
+                <ChevronLeft size={20} aria-hidden="true" />
+                <span>返回</span>
               </Link>
               <span className="context-title">学习进行中</span>
+              <span className="context-spacer" aria-hidden="true" />
             </>
           ) : (
             <>
               <span className="context-title">{pageTitle(pathname)}</span>
               <span className="context-meta">{TODAY.format(new Date())}</span>
+              {mode === "admin" && (
+                <button
+                  type="button"
+                  className="context-menu-btn"
+                  aria-label="打开导航菜单"
+                  onClick={() => setMobileMenuOpen(true)}
+                >
+                  <Menu size={20} />
+                </button>
+              )}
             </>
           )}
         </header>

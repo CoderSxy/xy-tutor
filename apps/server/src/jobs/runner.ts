@@ -27,6 +27,7 @@ export class JobRunner {
     private queue: JobQueue,
     private handlers: Record<string, JobHandler>,
     private canStart: () => Promise<boolean> = async () => true,
+    private lightweightKinds: readonly string[] = [],
   ) {}
   async tick(): Promise<void> {
     if (this.busy || this.stopping) return;
@@ -36,8 +37,13 @@ export class JobRunner {
       drained = resolve;
     });
     try {
-      if (!(await this.canStart())) return;
-      const job = await this.queue.claim(this.workerId, new Date());
+      const hasHeadroom = await this.canStart();
+      if (!hasHeadroom && !this.lightweightKinds.length) return;
+      const job = await this.queue.claim(
+        this.workerId,
+        new Date(),
+        hasHeadroom ? undefined : this.lightweightKinds,
+      );
       if (!job) return;
       const controller = new AbortController();
       this.controller = controller;

@@ -139,6 +139,7 @@ export class MaterialService {
     fileId: string;
     revisionId: string | null;
     confirmedQuestionVersionIds: string[];
+    type: string;
   }> {
     const m = await this.authorize(scope, id);
     const e = (
@@ -163,6 +164,7 @@ export class MaterialService {
       fileId: m.file_id,
       revisionId: m.revision_id,
       confirmedQuestionVersionIds: confirmed,
+      type: m.type as string,
     };
   }
   async confirm(
@@ -208,6 +210,7 @@ export class MaterialService {
       const selected = [...new Set(v.questions.flatMap((q) => q.candidateIds))];
       if (selected.some((id) => !known.has(id) || used.has(id)))
         throw new AppError("CONFLICT", 409, "题目已确认或不属于本次识别");
+      const mistakes = new MistakeService(this.db, this.auth);
       const ids: string[] = [];
       for (const q of v.questions) {
         const question = (
@@ -241,6 +244,7 @@ export class MaterialService {
             ],
           );
         }
+        let attemptId: string | undefined;
         if (q.studentAnswer?.trim()) {
           const a = (
             await tx.query(
@@ -253,11 +257,17 @@ export class MaterialService {
               ],
             )
           ).rows[0];
+          attemptId = a.id;
           await tx.query(
             "INSERT INTO attempt_evidence(attempt_id,extraction_id,source_type) VALUES($1,$2,'confirmed_import')",
             [a.id, e.id],
           );
         }
+        if (m.type === "mistake")
+          await mistakes.addInTransaction(tx, scope, {
+            questionVersionId: version.id,
+            ...(attemptId ? { attemptId } : {}),
+          });
         ids.push(version.id);
       }
       await tx.query(

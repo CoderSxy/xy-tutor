@@ -77,7 +77,7 @@ async function ownerUserId(
 
 /**
  * Replays historical verified incorrect assessments that never produced a
- * mistake body. Dry-run is the default; only `apply` writes. Each candidate is
+ * mistake body or still have unknown learning provenance. Dry-run is the default; only `apply` writes. Each candidate is
  * replayed through MistakeService.applyAssessment so there is no second
  * grading/provenance implementation, and retries rely on the existing
  * (mistake_id, assessment_id) uniqueness instead of new bookkeeping.
@@ -147,6 +147,7 @@ export async function backfillMistakes(
            SELECT 1 FROM student_mistakes m
            WHERE m.student_id=a.student_id
              AND m.question_id=COALESCE(rel.origin_question_id,v.question_id)
+             AND (m.origin_category<>'unknown' OR a.task_id IS NULL OR rel.origin_question_id IS NOT NULL)
          )
        ORDER BY s.created_at ASC, s.id ASC
        LIMIT $4`,

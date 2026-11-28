@@ -1,29 +1,56 @@
 :root {
-  --background: #eef5f2;
-  --surface: #fff;
-  --surface-muted: #f0f7f3;
-  --surface-sunken: #e4eee8;
-  --foreground: #18382f;
-  --muted: #536b62;
-  --primary: #114d40;
-  --primary-hover: #0a3b30;
-  --primary-soft: #d9ece3;
-  --primary-raised: #235d50;
-  --primary-line: #3c6d60;
-  --on-primary: #e9f4ee;
-  --on-primary-muted: #b7d2c4;
-  --border: #d3e2db;
-  --border-strong: #a8c4b7;
-  --focus: #2f7d5f;
-  --danger: #a63232;
-  --danger-soft: #f8e8e7;
-  --warning: #85520c;
-  --warning-soft: #f7edda;
-  --success: #176346;
-  --success-soft: #e2f1e8;
-  --radius: 14px;
-  --font-sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --sidebar-width: 240px;
-  --topbar-height: 48px;
-  --tabbar-height: 56px;
+  /* Soft Daylight & Bento Palette (方案 C · 元气伴学) */
+  --background: #f2f5fa;
+  --surface: #ffffff;
+  --surface-muted: #f4f7fc;
+  --surface-sunken: #eaf0f8;
+  --foreground: #0f172a;
+  --muted: #64748b;
+
+  /* Sky Blue Primary + Daylight Gradient */
+  --primary: #0284c7;
+  --primary-hover: #0369a1;
+  --primary-soft: #e0f2fe;
+  --primary-raised: #f0f9ff;
+  --primary-line: #bae6fd;
+  --primary-gradient: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+  --on-primary: #ffffff;
+  --on-primary-muted: rgba(255, 255, 255, 0.86);
+
+  /* Accent tints for Bento cards */
+  --accent-emerald: #059669;
+  --accent-emerald-soft: #d1fae5;
+  --accent-amber: #d97706;
+  --accent-amber-soft: #fef3c7;
+  --accent-violet: #7c3aed;
+  --accent-violet-soft: #ede9fe;
+
+  /* Borders & Focus */
+  --border: #e4eaf3;
+  --border-strong: #cbd5e1;
+  --focus: #0ea5e9;
+
+  /* Semantic */
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --success: #059669;
+  --success-soft: #d1fae5;
+
+  /* Shape & Elevation */
+  --radius: 16px;
+  --radius-lg: 20px;
+  --radius-sm: 12px;
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 3px 10px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --shadow-float: 0 12px 32px rgba(15, 23, 42, 0.11);
+
+  /* Typography & Layout */
+  --font-sans: "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --sidebar-width: 244px;
+  --sidebar-inset: 12px;
+  --topbar-height: 56px;
+  --tabbar-height: 60px;
 }

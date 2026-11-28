@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { api, jsonBody, errorMessage } from "../lib/api";
 import { useRemote } from "../lib/useRemote";
@@ -14,6 +14,7 @@ import {
 type Extraction = {
   version: number;
   status: string;
+  type: string;
   fileId: string;
   confirmedQuestionVersionIds: string[];
   payload?: {
@@ -164,6 +165,11 @@ export function MaterialReview() {
       {confirmed.length > 0 && (
         <div className="notice">
           <span>已确认 {confirmed.length} 道题</span>
+          {data.type === "mistake" && (
+            <Button asChild variant="outline">
+              <Link to="/mistakes?origin=uploaded">查看上传错题</Link>
+            </Button>
+          )}
           <Button disabled={busy} onClick={() => void study()}>
             开始辅导已确认题目
           </Button>
@@ -247,7 +253,9 @@ export function MaterialReview() {
               {busy ? "正在保存…" : "确认所选题目"}
             </Button>
             <small className="muted">
-              确认只保存题目和来源，不会自动判定所有题目都是错题。
+              {data.type === "mistake"
+                ? "确认后，所选题目会加入我的错题。"
+                : "确认后，所选题目和来源会保存到学习资料。"}
             </small>
           </div>
         </>

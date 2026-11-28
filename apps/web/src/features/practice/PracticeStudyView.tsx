@@ -81,6 +81,7 @@ export function PracticeStudyView({
   const [error, setError] = useState("");
   const [dockHeight, setDockHeight] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"question" | "tutor">("question");
 
   const run = (action: () => Promise<unknown>) => {
     void action().catch((err) => setError(errorMessage(err)));
@@ -182,6 +183,7 @@ export function PracticeStudyView({
         return false;
       }
     }
+    setMobilePane("tutor");
     return tutor.submit(submission, undefined, undefined, "question");
   };
 
@@ -343,14 +345,15 @@ export function PracticeStudyView({
               <Button
                 variant="outline"
                 disabled={!ready || tutor.busy}
-                onClick={() =>
+                onClick={() => {
+                  setMobilePane("tutor");
                   void tutor.submit(
                     "这道题我还不太会，请先给一个小提示，不要直接给完整解法。",
                     undefined,
                     undefined,
                     "question",
-                  )
-                }
+                  );
+                }}
               >
                 <CircleHelp size={16} />
                 给我一个提示
@@ -475,16 +478,38 @@ export function PracticeStudyView({
     </section>
   );
 
+  const tutorCount = tutor.messages.filter((m) => m.role !== "system").length;
+
   if (viewport.phone || a.capabilities?.mobileStudy === "enabled")
     return (
       <MobileStudyShell
         header={header}
-        progress={undefined}
+        progress={
+          <div className="mobile-study-tabs" role="tablist" aria-label="学习视图切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === "question"}
+              className={mobilePane === "question" ? "is-active" : ""}
+              onClick={() => setMobilePane("question")}
+            >
+              当前题目
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === "tutor"}
+              className={mobilePane === "tutor" ? "is-active" : ""}
+              onClick={() => setMobilePane("tutor")}
+            >
+              AI 辅导{tutorCount > 0 ? ` (${tutorCount})` : ""}
+            </button>
+          </div>
+        }
         dock={dock}
         keyboardInset={viewport.keyboardInset}
       >
-        {body}
-        {workspace}
+        {mobilePane === "question" ? body : workspace}
       </MobileStudyShell>
     );
 

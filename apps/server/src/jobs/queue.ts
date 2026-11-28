@@ -27,12 +27,17 @@ export class JobQueue {
   ): Promise<string> {
     return enqueueJob(tx, input);
   }
-  async claim(_workerId: string, now: Date): Promise<Job | null> {
+  async claim(
+    _workerId: string,
+    now: Date,
+    kinds?: readonly string[],
+  ): Promise<Job | null> {
     // A crash on the final lease cannot be retried; repair processing projections atomically.
     await this.db.pool.query(
       `WITH exhausted AS (
       UPDATE jobs SET status='failed',error_code='INTERRUPTED',lease_token=NULL,lease_expires_at=NULL
-      WHERE status='running' AND attempts>=3 AND lease_expires_at<$1 RETURNING kind,payload
+      WHERE status='running' AND attempts>=3 AND lease_expires_at<$1
+        AND ($2::text[] IS NULL OR kind=ANY($2::text[])) RETURNING kind,payload
     ), textbooks AS (
       UPDATE textbook_revisions r SET status='failed' FROM exhausted j
       WHERE j.kind='textbook.parse' AND r.id::text=j.payload->>'revisionId' AND r.status='processing'
@@ -68,12 +73,12 @@ export class JobQueue {
       WHERE j.kind='learning.mistake-sync' AND i.attempt_id=a.id
         AND i.mistake_sync_state IN ('queued')
     ) SELECT count(*) FROM exhausted`,
-      [now],
+      [now, kinds ?? null],
     );
     const token = randomUUID();
     const r = await this.db.pool.query(
-      `WITH candidate AS (SELECT id FROM jobs WHERE attempts<3 AND ((status='queued' AND available_at<=$1) OR (status='running' AND lease_expires_at<$1)) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE jobs j SET status='running',attempts=attempts+1,lease_token=$2,lease_expires_at=$1+interval '30 seconds' FROM candidate c WHERE j.id=c.id RETURNING j.id,j.kind,j.payload,j.attempts`,
-      [now, token],
+      `WITH candidate AS (SELECT id FROM jobs WHERE attempts<3 AND ($3::text[] IS NULL OR kind=ANY($3::text[])) AND ((status='queued' AND available_at<=$1) OR (status='running' AND lease_expires_at<$1)) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE jobs j SET status='running',attempts=attempts+1,lease_token=$2,lease_expires_at=$1+interval '30 seconds' FROM candidate c WHERE j.id=c.id RETURNING j.id,j.kind,j.payload,j.attempts`,
+      [now, token, kinds ?? null],
     );
     const row = r.rows[0];
     return row ? { ...row, leaseToken: token } : null;

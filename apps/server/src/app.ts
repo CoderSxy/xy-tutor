@@ -407,6 +407,7 @@ export function buildApp(deps: AppDependencies) {
               : {}),
           },
           deps.canStartJobs ?? resourcesAvailable,
+          deps.canStartJobs ? [] : ["learning.mistake-sync"],
         );
         scoped.addHook("onReady", async () => runner.start());
         scoped.addHook("onClose", async () => runner.stop());

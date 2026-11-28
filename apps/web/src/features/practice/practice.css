@@ -27,9 +27,10 @@
 .practice-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 16px;
+  border-radius: var(--radius);
+  padding: 20px;
   min-width: 0;
+  box-shadow: var(--shadow-sm);
 }
 .practice-card + .practice-card {
   margin-top: 12px;
@@ -39,7 +40,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 .practice-card-head h2 {
   margin: 0;
@@ -48,32 +49,43 @@
 .practice-choices,
 .practice-blanks {
   display: grid;
-  gap: 8px;
-  margin: 12px 0;
+  gap: 10px;
+  margin: 14px 0;
 }
 .practice-choice {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 44px;
-  padding: 8px 12px;
+  min-height: 46px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
+  transition:
+    border-color 0.15s ease-out,
+    background 0.15s ease-out,
+    box-shadow 0.15s ease-out;
+}
+.practice-choice:hover {
+  border-color: var(--primary-line);
+  background: var(--primary-raised);
 }
 .practice-choice:has(input:checked) {
   border-color: var(--primary);
   background: var(--primary-soft);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 .practice-choice input {
   width: 18px;
   height: 18px;
+  accent-color: var(--primary);
 }
 .practice-results {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 16px;
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
 }
 .practice-results ul {
   margin: 0;
@@ -109,19 +121,126 @@
   flex-direction: column;
   min-height: 0;
   flex: 1;
-  height: calc(100dvh - var(--topbar-height) - 12px);
+  gap: 8px;
+  height: 100%;
 }
 .mobile-study-header,
 .mobile-study-scroll,
 .mobile-study-dock {
   min-width: 0;
 }
+.mobile-study-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px 12px;
+  box-shadow: var(--shadow-xs);
+}
+.mobile-study-header h1 {
+  display: none;
+}
+.mobile-study-header .practice-toolbar {
+  gap: 8px;
+}
+.mobile-study-header .practice-counts {
+  font-size: 13px;
+  font-weight: 500;
+}
+.mobile-study-header .practice-mode .button,
+.mobile-study-header .button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.mobile-study-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.mobile-study-tabs button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    background 0.15s ease-out,
+    color 0.15s ease-out,
+    box-shadow 0.15s ease-out;
+}
+.mobile-study-tabs button.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
 .mobile-study-scroll {
   flex: 1;
-  overflow: auto;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.mobile-study-scroll .practice-nav {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.mobile-study-scroll .practice-nav::-webkit-scrollbar {
+  display: none;
+}
+.mobile-study-scroll .tutor-workspace {
+  flex: 1;
+  padding-bottom: 0 !important;
+}
+.mobile-study-dock {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 8px 10px;
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+  flex-shrink: 0;
+}
+.mobile-study-dock .practice-dock {
+  gap: 6px;
+}
+.mobile-study-dock .practice-dock-target,
+.mobile-study-dock .question-note {
+  display: none;
+}
+.mobile-study-dock .question-tools {
+  margin-top: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mobile-study-dock .question-tools::-webkit-scrollbar {
+  display: none;
+}
+.mobile-study-dock .question-tools .button {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.mobile-study-dock .practice-intent {
+  font-size: 13px;
+  color: var(--muted);
+}
+.mobile-study-dock .practice-intent select {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  padding: 6px 10px;
 }
 .practice-skip-list {
   margin: 0 0 16px;

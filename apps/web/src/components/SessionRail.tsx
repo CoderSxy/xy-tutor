@@ -13,10 +13,14 @@ export function SessionRail({
   currentId,
   refreshKey,
   onTaskChange,
+  mobileOpen = false,
+  onMobileClose,
 }: {
   currentId?: string;
   refreshKey?: string;
   onTaskChange?: () => void;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }) {
   const a = useAuth();
   const navigate = useNavigate();
@@ -81,6 +85,7 @@ export function SessionRail({
         // 恢复失败时仍可打开会话，由学习页给出提示
       }
     }
+    onMobileClose?.();
     navigate(`/study/${t.id}`);
   };
   const rename = async (t: TaskDTO) => {
@@ -116,17 +121,40 @@ export function SessionRail({
     }
   };
   return (
-    <aside className="session-rail" aria-label="历史学习会话">
-      <header className="session-rail-head">
-        <h2>学习会话</h2>
-        <span className="session-rail-count">
-          {tasks.loading
-            ? "读取中…"
-            : tasks.total
-              ? `${tasks.total} 个会话`
-              : "暂无会话"}
-        </span>
-      </header>
+    <>
+      {mobileOpen && (
+        <div
+          className="mobile-drawer-backdrop"
+          onClick={onMobileClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`session-rail${mobileOpen ? " is-mobile-open" : ""}`}
+        aria-label="历史学习会话"
+      >
+        <header className="session-rail-head">
+          <h2>学习会话</h2>
+          <div className="session-rail-head-right">
+            <span className="session-rail-count">
+              {tasks.loading
+                ? "读取中…"
+                : tasks.total
+                  ? `${tasks.total} 个会话`
+                  : "暂无会话"}
+            </span>
+            {onMobileClose && (
+              <button
+                type="button"
+                className="session-rail-close"
+                aria-label="关闭会话列表"
+                onClick={onMobileClose}
+              >
+                <X size={18} />
+              </button>
+            )}
+          </div>
+        </header>
       {error && (
         <p role="alert" className="session-rail-error error-text">
           {error}
@@ -251,5 +279,6 @@ export function SessionRail({
         )}
       </div>
     </aside>
+    </>
   );
 }

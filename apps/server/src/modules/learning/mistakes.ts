@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
   inTransaction,
@@ -212,48 +213,63 @@ export class MistakeService {
       .object({ questionVersionId: z.uuid(), attemptId: z.uuid().optional() })
       .strict()
       .parse(input);
-    const id = await inTransaction(this.db, async (tx) => {
-      const q = (
-        await tx.query(
-          "SELECT v.id AS version_id,v.question_id,q.student_id AS owner_id,q.source_type FROM question_versions v JOIN questions q ON q.id=v.question_id WHERE v.id=$1",
-          [v.questionVersionId],
-        )
-      ).rows[0] as QuestionRow | undefined;
-      const attempt = await this.loadAttempt(
-        tx,
-        scope,
-        v.questionVersionId,
-        v.attemptId,
-      );
-      await this.authorizeQuestion(tx, scope, q, attempt);
-      const origin = originFromAttempt(q!, attempt);
-      const r = (
-        await tx.query(
-          `INSERT INTO student_mistakes(
-             student_id,question_id,original_attempt_id,origin_category,origin_detail,
-             origin_task_id,origin_conversation_id,origin_message_version_id,
-             origin_question_version_id,provenance
-           ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-           ON CONFLICT(student_id,question_id) DO UPDATE SET
-             original_attempt_id=COALESCE(student_mistakes.original_attempt_id,EXCLUDED.original_attempt_id)
-           RETURNING id`,
-          [
-            scope.studentId,
-            q!.question_id,
-            v.attemptId ?? null,
-            origin.originCategory,
-            origin.originDetail,
-            origin.originTaskId,
-            origin.originConversationId,
-            origin.originMessageVersionId,
-            origin.originQuestionVersionId,
-            JSON.stringify(origin.provenance),
-          ],
-        )
-      ).rows[0];
-      return r.id as string;
-    });
+    const id = await inTransaction(this.db, (tx) =>
+      this.addInTransaction(tx, scope, v),
+    );
     return this.get(scope, id);
+  }
+
+  async addInTransaction(
+    tx: PoolClient,
+    scope: StudentScope,
+    v: { questionVersionId: string; attemptId?: string },
+  ): Promise<string> {
+    const q = (
+      await tx.query(
+        "SELECT v.id AS version_id,v.question_id,q.student_id AS owner_id,q.source_type FROM question_versions v JOIN questions q ON q.id=v.question_id WHERE v.id=$1",
+        [v.questionVersionId],
+      )
+    ).rows[0] as QuestionRow | undefined;
+    const attempt = await this.loadAttempt(
+      tx,
+      scope,
+      v.questionVersionId,
+      v.attemptId,
+    );
+    await this.authorizeQuestion(tx, scope, q, attempt);
+    const origin = originFromAttempt(q!, attempt);
+    const provenance = [
+      origin.originCategory,
+      origin.originDetail,
+      origin.originTaskId,
+      origin.originConversationId,
+      origin.originMessageVersionId,
+      origin.originQuestionVersionId,
+      JSON.stringify(origin.provenance),
+    ];
+    const r = (
+      await tx.query<{ id: string; origin_category: MistakeOriginCategory }>(
+        `INSERT INTO student_mistakes(
+           student_id,question_id,original_attempt_id,origin_category,origin_detail,
+           origin_task_id,origin_conversation_id,origin_message_version_id,
+           origin_question_version_id,provenance
+         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         ON CONFLICT(student_id,question_id) DO UPDATE SET
+           original_attempt_id=COALESCE(student_mistakes.original_attempt_id,EXCLUDED.original_attempt_id)
+         RETURNING id,origin_category`,
+        [scope.studentId, q!.question_id, v.attemptId ?? null, ...provenance],
+      )
+    ).rows[0]!;
+    if (r.origin_category === "unknown" && origin.originCategory !== "unknown") {
+      await tx.query(
+        `UPDATE student_mistakes SET origin_category=$1,origin_detail=$2,
+           origin_task_id=$3,origin_conversation_id=$4,origin_message_version_id=$5,
+           origin_question_version_id=$6,provenance=$7,version=version+1
+         WHERE id=$8`,
+        [...provenance, r.id],
+      );
+    }
+    return r.id;
   }
 
   async rebuild(scope: StudentScope): Promise<void> {
@@ -380,26 +396,6 @@ export class MistakeService {
     ).rows[0];
     if (!a) throw new AppError("NOT_FOUND", 404, "评估不存在");
     if (a.verification !== "verified" || a.correctness === "uncertain") return;
-    const originalId = a.origin_question_id ?? a.question_id;
-    let m = (
-      await this.db.pool.query(
-        "SELECT * FROM student_mistakes WHERE student_id=$1 AND question_id=$2",
-        [scope.studentId, originalId],
-      )
-    ).rows[0];
-    if (!m && a.correctness === "incorrect" && !a.origin_question_id) {
-      await this.add(scope, {
-        questionVersionId: a.question_version_id,
-        attemptId: a.attempt_id,
-      });
-      m = (
-        await this.db.pool.query(
-          "SELECT * FROM student_mistakes WHERE student_id=$1 AND question_id=$2",
-          [scope.studentId, originalId],
-        )
-      ).rows[0];
-    }
-    if (!m) return;
     const sourceVersionIds = [
       a.question_version_id,
       a.message_version_id,
@@ -414,6 +410,30 @@ export class MistakeService {
       ).rowCount
     )
       return;
+    const originalId = a.origin_question_id ?? a.question_id;
+    let m = (
+      await this.db.pool.query(
+        "SELECT * FROM student_mistakes WHERE student_id=$1 AND question_id=$2",
+        [scope.studentId, originalId],
+      )
+    ).rows[0];
+    if (
+      a.correctness === "incorrect" &&
+      !a.origin_question_id &&
+      (!m || m.origin_category === "unknown")
+    ) {
+      await this.add(scope, {
+        questionVersionId: a.question_version_id,
+        attemptId: a.attempt_id,
+      });
+      m = (
+        await this.db.pool.query(
+          "SELECT * FROM student_mistakes WHERE student_id=$1 AND question_id=$2",
+          [scope.studentId, originalId],
+        )
+      ).rows[0];
+    }
+    if (!m) return;
     await inTransaction(this.db, async (tx) => {
       const locked = (
         await tx.query(

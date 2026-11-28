@@ -7,6 +7,7 @@ import { MessageService } from "../../apps/server/src/modules/conversations/mess
 import { AttemptService } from "../../apps/server/src/modules/learning/attempts.js";
 import { AssessmentService } from "../../apps/server/src/modules/learning/assessments.js";
 import { MistakeService } from "../../apps/server/src/modules/learning/mistakes.js";
+import { JobRunner } from "../../apps/server/src/jobs/runner.js";
 import { JobQueue, type Job } from "../../apps/server/src/jobs/queue.js";
 import { assessmentHandler } from "../../apps/server/src/jobs/assessment-job.js";
 import { mistakeSyncHandler } from "../../apps/server/src/jobs/mistake-sync-job.js";
@@ -330,4 +331,27 @@ it("projects an exhausted mistake sync lease as failed for the submission item",
         )
       ).rows[0],
     ).toEqual({ job: "failed", mistake_sync: "failed" });
+  }));
+
+it("projects verified learning mistakes even when resource-intensive jobs are paused", async () =>
+  withTestDb(async (db) => {
+    const f = await catalogFixture(db);
+    const { attempt } = await seed(db, f, "3");
+    await assessmentHandler(new AssessmentService(db, f.auth, f.catalog))(
+      await jobFor(db, "learning.assess"),
+      new AbortController().signal,
+    );
+    const mistakes = new MistakeService(db, f.auth);
+    const runner = new JobRunner(
+      new JobQueue(db),
+      { "learning.mistake-sync": mistakeSyncHandler(mistakes) },
+      async () => false,
+      ["learning.mistake-sync"],
+    );
+    await runner.tick();
+    const page = await mistakes.listPage(f.scope, { origin: "learning" });
+    expect(page.items).toMatchObject([
+      { originalAttemptId: attempt.id, originCategory: "learning" },
+    ]);
+    expect((await jobFor(db, "learning.assess")).attempts).toBe(0);
   }));

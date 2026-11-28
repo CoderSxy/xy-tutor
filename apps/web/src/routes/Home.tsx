@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Camera, MessageCircle, NotebookPen, Sparkles, Target } from "lucide-react";
+import { Camera, History, MessageCircle, NotebookPen, Sparkles, Target } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { api, jsonBody, errorMessage } from "../lib/api";
 import type { TaskDTO, TaskKind } from "../lib/types";
@@ -49,7 +49,8 @@ export function Home() {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [draft, setDraft] = useState(""),
-    [railRefresh, setRailRefresh] = useState(0);
+    [railRefresh, setRailRefresh] = useState(0),
+    [sessionsOpen, setSessionsOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const firstMessage = useRef<ReturnType<typeof sessionStarter> | null>(null);
   if (!firstMessage.current)
@@ -156,14 +157,28 @@ export function Home() {
         </div>
       )}
       <div className="home-layout">
-        <SessionRail refreshKey={String(railRefresh)} />
+        <SessionRail
+          refreshKey={String(railRefresh)}
+          mobileOpen={sessionsOpen}
+          onMobileClose={() => setSessionsOpen(false)}
+        />
         <section className="chat-landing">
           <div className="chat-landing-body">
             <div className="chat-hero">
-              <span className="chat-eyebrow">
-                <Sparkles size={16} />
-                今天，从哪里开始？
-              </span>
+              <div className="chat-hero-top">
+                <span className="chat-eyebrow">
+                  <Sparkles size={16} />
+                  今天，从哪里开始？
+                </span>
+                <button
+                  type="button"
+                  className="mobile-sessions-trigger"
+                  onClick={() => setSessionsOpen(true)}
+                >
+                  <History size={16} />
+                  <span>历史会话</span>
+                </button>
+              </div>
               <h1 className="chat-title">选一个方向，或者直接说出来。</h1>
               <p className="chat-lede">
                 左边可以接着之前的学习；也可以在下面开始新的练习、巩固，或者把没想明白的直接问出来。
@@ -174,7 +189,7 @@ export function Home() {
                     key={kind}
                     type="button"
                     aria-label={label}
-                    className={`start-card${kind === "daily_practice" ? " is-primary" : ""}`}
+                    className={`start-card start-card--${kind}${kind === "daily_practice" ? " is-primary" : ""}`}
                     disabled={busy}
                     title={description}
                     onClick={() => {

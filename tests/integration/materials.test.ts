@@ -1,6 +1,7 @@
 import { it, expect } from "vitest";
 import { withTestDb } from "../helpers/database.js";
 import { catalogFixture } from "../helpers/catalog.js";
+import { MistakeService } from "../../apps/server/src/modules/learning/mistakes.js";
 import { MaterialService } from "../../apps/server/src/modules/materials/service.js";
 import { TaskService } from "../../apps/server/src/modules/learning/tasks.js";
 it("confirms selected private questions and preserves cross-page sources and teacher annotations", async () =>
@@ -67,6 +68,7 @@ it("confirms selected private questions and preserves cross-page sources and tea
       ],
     });
     expect(result.questionVersionIds).toHaveLength(1);
+    expect(await new MistakeService(db, f.auth).list(f.scope)).toEqual([]);
     expect((await db.pool.query("SELECT answer FROM attempts")).rows).toEqual([
       { answer: "2" },
     ]);
@@ -132,6 +134,8 @@ it("keeps revisions when correcting confirmed recognition and prevents duplicate
     const a = await s.confirm(f.scope, input);
     const b = await s.confirm(f.scope, input);
     expect(a.questionVersionIds).toEqual(b.questionVersionIds);
+    expect(await new MistakeService(db, f.auth).list(f.scope, { origin: "uploaded" }))
+      .toMatchObject([{ questionVersionId: a.questionVersionIds[0], originCategory: "uploaded" }]);
     const q = (
       await db.pool.query(
         "SELECT question_id FROM question_versions WHERE id=$1",

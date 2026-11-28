@@ -73,9 +73,12 @@ export function Mistakes() {
     <>
       <div className="page-heading">
         <h1>我的错题</h1>
-        <p>保留每一次尝试，把订正、巩固和真正掌握分开来看。</p>
+        <p>查看自己上传的错题，以及学习中已核验的错答。</p>
+        <Button asChild>
+          <Link to="/materials">上传错题</Link>
+        </Button>
       </div>
-      <div className="filter-bar" role="tablist" aria-label="错题来源">
+      <div className="filter-bar filter-bar--origin" role="tablist" aria-label="错题来源">
         {(
           [
             ["", "全部", counts?.all],
@@ -95,7 +98,7 @@ export function Mistakes() {
           </Button>
         ))}
       </div>
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--state">
         <label className="checkline">
           <input
             type="checkbox"

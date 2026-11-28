@@ -127,7 +127,7 @@ it("dry-run writes nothing and repeated apply does not grow mistakes or events",
       )
     ).rows[0].questionId;
     await db.pool.query(
-      "INSERT INTO student_mistakes(student_id,question_id,original_attempt_id) VALUES($1,$2,$3)",
+      "INSERT INTO student_mistakes(student_id,question_id,original_attempt_id,origin_category) VALUES($1,$2,$3,'learning')",
       [f.scope.studentId, existingQuestion, existing.attempt.id],
     );
     await db.pool.query(
@@ -193,6 +193,11 @@ it("infers uploaded, learning and unknown origins from existing evidence", async
       "origin-1",
     );
     await addAssessment(db, learning.attempt.id, "incorrect", "verified");
+    const service = new MistakeService(db, f.auth);
+    const legacy = await service.add(f.scope, {
+      questionVersionId: learning.question.questionVersionId,
+    });
+    expect(legacy.originCategory).toBe("unknown");
 
     const uploaded = await db.pool.query(
       "INSERT INTO questions(student_id,source_type) VALUES($1,'material') RETURNING id",
@@ -232,6 +237,12 @@ it("infers uploaded, learning and unknown origins from existing evidence", async
       { apply: true, batchSize: 100 },
     );
     expect(report.inserted).toBe(3);
+    expect(await service.get(f.scope, legacy.id)).toMatchObject({
+      originCategory: "learning",
+      originTaskId: task.id,
+      originalAttemptId: learning.attempt.id,
+    });
+    expect((await backfillMistakes(db, service, {}, { apply: true })).inserted).toBe(0);
     const origins = (
       await db.pool.query(
         `SELECT q.source_type AS "sourceType",m.origin_category AS "originCategory"
