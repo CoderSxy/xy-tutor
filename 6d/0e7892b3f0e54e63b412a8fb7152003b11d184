@@ -1,0 +1,19 @@
+tests/unit/config.test.ts
+  s_5cdb11ce3b1c76::t_15ff4c8d463189 27,40,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d0e7892b3f0e54e63b412a8fb7152003b11d184",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
