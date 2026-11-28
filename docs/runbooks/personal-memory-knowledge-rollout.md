@@ -22,3 +22,10 @@ runuser -u xy-tutor -- /usr/local/bin/node --env-file=/opt/xy-tutor/.env \
 - 从 `jobs` 观察 `learning.personal-memory`、`knowledge.embedding`、`learning.assess` 和 `learning.mistake-sync` 的状态与等待时间。在补建期间检查判题和错题同步。初始向量上限为每个模型配置 5,000 个切片。
 - 出现资源压力或供应商故障时，置 `KNOWLEDGE_SEMANTIC_ENABLED=false` 后重启。关闭 `PERSONAL_MEMORY_ENABLED` 可暂停个人记忆生成及注入。两项开关互相独立。
 - 应用回滚可将 `/opt/xy-tutor/current` 原子切回上一发布目录，再启动并验证 readiness。保留已迁移数据。涉及 PostgreSQL 容器回滚时先关闭应用语义分支，使用演练过的原配置恢复。回滚到备份会回退备份后的数据写入，需要按实际差异评估。
+
+## 2026-11-29 发布记录
+
+- 应用版本为 `20261128T160013Z`，上一版本为 `20261128T085228Z`。生产 readiness 返回 HTTP 200，三条迁移已应用。
+- PostgreSQL 继续使用 16.15、原数据卷和 320 MiB 容器限额。pgvector 扩展为 0.8.2。在隔离容器恢复发布前备份，核对知识点、学生、学习任务和迁移记录数量。备份保存在服务器的 `/opt/xy-tutor/backups/knowledge-memory-20261128T155757Z`。
+- 隔离容器对 4,995 个 1024 维合成向量执行 20 次精确检索，P95 为 87.64 ms。该数据是数据库侧的短时基线。云端时延与并发判题下的延迟留待语义检索灰度验证。
+- 发布时数据库约占 40 MiB，应用 cgroup 约占 72 MiB，主机可用内存 614 MiB，Swap 使用为零。个人记忆功能入口已开放，每个学生自行启用。首版用已核验事实和明确的讲解偏好整理记忆，L2 场景及 L3 画像在读取时根据有效证据生成。
