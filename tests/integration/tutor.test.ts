@@ -282,6 +282,7 @@ it("retrieves only published knowledge and reports insufficient evidence", async
           id: published,
           title: "异分母分数加法",
           summary: "先通分再相加",
+          url: `/knowledge/${published}`,
         },
       ],
     });
