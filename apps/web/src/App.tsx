@@ -1,3 +1,4 @@
+import { KnowledgeArticle } from "./routes/KnowledgeArticle";
 import { Materials } from "./routes/Materials";
 import { MaterialReview } from "./routes/MaterialReview";
 import { Mistakes } from "./routes/Mistakes";
@@ -59,6 +60,7 @@ export function App() {
           <Route path="/select" element={<Navigate to="/" replace />} />
           <Route path="/study/:id" element={<Study />} />
           <Route path="/history" element={<TaskHistory />} />
+          <Route path="/knowledge/:id" element={<KnowledgeArticle />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/materials" element={<Materials />} />
           <Route path="/materials/:id" element={<MaterialReview />} />

@@ -21,10 +21,7 @@ export function registerKnowledgeBase(
     service.createBatch(requireSession(req).actor, req.body),
   );
   app.get("/api/admin/knowledge/batches", async (req) =>
-    service.listBatches(
-      requireSession(req).actor,
-      pageInput.parse(req.query),
-    ),
+    service.listBatches(requireSession(req).actor, pageInput.parse(req.query)),
   );
   app.get("/api/admin/knowledge/batches/:id", async (req) =>
     service.getBatch(
@@ -38,6 +35,22 @@ export function registerKnowledgeBase(
       listItemsQuery.parse(req.query),
     ),
   );
+  app.post("/api/admin/knowledge/items/drafts", async (req) =>
+    service.createDraft(requireSession(req).actor, req.body),
+  );
+  app.post("/api/admin/knowledge/items/withdraw", async (req) => {
+    await service.withdrawItems(
+      requireSession(req).actor,
+      itemIdsInput.parse(req.body).ids,
+    );
+    return { ok: true };
+  });
+  app.get("/api/knowledge/items/:id", async (req) => {
+    requireSession(req);
+    return service.readPublished(
+      z.object({ id: z.uuid() }).parse(req.params).id,
+    );
+  });
   app.patch("/api/admin/knowledge/items/:id", async (req) =>
     service.updateItem(
       requireSession(req).actor,

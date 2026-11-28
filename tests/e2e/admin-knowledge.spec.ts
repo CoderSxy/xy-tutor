@@ -38,6 +38,7 @@ async function mockKnowledgeApi(
     created: false,
     items: initial.items ?? ([] as MockItem[]),
     patchBody: undefined as unknown,
+    draftBody: undefined as unknown,
     reparseBody: undefined as unknown,
   };
   const run = () => ({
@@ -56,7 +57,8 @@ async function mockKnowledgeApi(
     textContent: "同分母分数相加减，分母不变，分子相加减。",
     files: [],
     latestRun: run(),
-    pendingCount: state.items.filter((i) => i.status === "pending_review").length,
+    pendingCount: state.items.filter((i) => i.status === "pending_review")
+      .length,
     publishedCount: state.items.filter((i) => i.status === "published").length,
     createdAt: now,
   });
@@ -82,7 +84,10 @@ async function mockKnowledgeApi(
       }));
       body = batch();
     } else if (path === "/api/admin/knowledge/batches") {
-      body = { items: state.created ? [batch()] : [], total: state.created ? 1 : 0 };
+      body = {
+        items: state.created ? [batch()] : [],
+        total: state.created ? 1 : 0,
+      };
     } else if (path === `/api/admin/knowledge/batches/${batchId}`) {
       body = batch();
     } else if (path.endsWith("/reparse")) {
@@ -97,6 +102,9 @@ async function mockKnowledgeApi(
           (!q || item.title.includes(q) || item.summary.includes(q)),
       );
       body = { items, total: items.length };
+    } else if (path.endsWith("/drafts")) {
+      state.draftBody = request.postDataJSON();
+      body = { id: itemId.replace(/1$/, "2"), status: "pending_review" };
     } else if (path.endsWith("/publish")) {
       const ids = (request.postDataJSON() as { ids: string[] }).ids;
       state.items = state.items.map((item) =>
@@ -146,7 +154,9 @@ test("uploads source text, reviews pending items and publishes them", async ({
   await page.goto("/admin/knowledge");
   await login(page);
   await page.getByRole("button", { name: "上传知识点资料" }).click();
-  await page.getByLabel("粘贴知识点内容").fill("同分母分数相加减，分母不变，分子相加减。");
+  await page
+    .getByLabel("粘贴知识点内容")
+    .fill("同分母分数相加减，分母不变，分子相加减。");
   await page.getByRole("button", { name: "解析为知识点" }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/knowledge/${batchId}$`));
   await expect(
@@ -228,16 +238,29 @@ test("filters published items, edits them and requests a reparse", async ({
   await expect(page.getByText("异分母分数加减法")).toBeVisible();
   await page.getByRole("button", { name: "编辑" }).click();
   await page.getByLabel("总结").fill("先通分，再按同分母计算。");
-  await page.getByRole("button", { name: "保存修改" }).click();
-  await expect(page.getByText("知识点已保存")).toBeVisible();
-  expect(state.patchBody).toMatchObject({ summary: "先通分，再按同分母计算。" });
+  await page.getByLabel("知识点正文").fill("先找公分母");
+  await page.getByRole("button", { name: "插入公式" }).click();
+  await page.getByLabel("公式 LaTeX").fill("\\frac{1}{2}");
+  await page.getByRole("button", { name: "添加公式" }).click();
+  await page.getByRole("button", { name: "预览正文" }).click();
+  await expect(page.locator(".knowledge-formula .katex")).toBeVisible();
+  await page.getByRole("button", { name: "保存修订稿" }).click();
+  await expect(page.getByText("修订稿已保存，等待发布")).toBeVisible();
+  expect(state.draftBody).toMatchObject({
+    summary: "先通分，再按同分母计算。",
+    replacesItemId: itemId,
+    document: { type: "doc" },
+  });
+  await expect(page.getByText("先通分再计算。")).toBeVisible();
   await page.getByRole("button", { name: "再解析" }).click();
   await page.getByLabel("补充解析要求").fill("把通分步骤拆得更细。");
   await page.getByRole("button", { name: "提交再解析" }).click();
   await expect(
     page.getByText("已提交再解析，重新解析完成前保留已发布内容。"),
   ).toBeVisible();
-  expect(state.reparseBody).toMatchObject({ extraPrompt: "把通分步骤拆得更细。" });
+  expect(state.reparseBody).toMatchObject({
+    extraPrompt: "把通分步骤拆得更细。",
+  });
 });
 
 test("explains why a knowledge parse run failed", async ({ page }) => {

@@ -25,10 +25,20 @@ export const KNOWLEDGE_SOURCE_CONTENT_TYPES = [
 export type KnowledgeItemStatus = (typeof KNOWLEDGE_ITEM_STATUSES)[number];
 export type ParseRunStatus = (typeof PARSE_RUN_STATUSES)[number];
 
+export type KnowledgeDocument = {
+  type: string;
+  text?: string;
+  attrs?: Record<string, string | number>;
+  marks?: { type: string; attrs?: Record<string, string> }[];
+  content?: KnowledgeDocument[];
+};
+
 export type KnowledgeItemDTO = {
   id: string;
-  batchId: string;
-  parseRunId: string;
+  batchId: string | null;
+  parseRunId: string | null;
+  document?: KnowledgeDocument | null;
+  versionId?: string | null;
   title: string;
   summary: string;
   status: KnowledgeItemStatus;

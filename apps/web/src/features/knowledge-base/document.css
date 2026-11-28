@@ -1,0 +1,40 @@
+.knowledge-document {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.knowledge-document-content .tiptap {
+  min-height: 10rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-document-content .tiptap:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.knowledge-document-content .tableWrapper,
+.knowledge-formula {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.knowledge-document-content table {
+  border-collapse: collapse;
+}
+
+.knowledge-document-content :is(td, th) {
+  min-width: 4rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+}
+
+.knowledge-document-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}

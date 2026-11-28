@@ -3,6 +3,7 @@ import {
   uuid,
   text,
   integer,
+  jsonb,
   timestamp,
   uniqueIndex,
   index,
@@ -101,7 +102,28 @@ export const knowledgeItems = pgTable(
     index("knowledge_items_status_updated").on(t.status, t.updatedAt),
     check(
       "knowledge_items_status_check",
-      sql`${t.status} IN ('pending_review','published','discarded')`,
+      sql`${t.status} IN ('pending_review','published','discarded','withdrawn')`,
     ),
+  ],
+);
+
+export const knowledgeItemVersions = pgTable(
+  "knowledge_item_versions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => knowledgeItems.id),
+    title: text().notNull(),
+    summary: text().notNull(),
+    document: jsonb(),
+    documentText: text("document_text").notNull(),
+    contentHash: text("content_hash").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("knowledge_item_versions_item_idx").on(t.itemId, t.publishedAt),
   ],
 );

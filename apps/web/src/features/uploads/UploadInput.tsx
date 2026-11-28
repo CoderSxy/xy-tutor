@@ -37,8 +37,10 @@ function knowledgeFile(file: File): File | null {
 
 export function UploadInput({
   purpose,
+  imagesOnly = false,
   onUploaded,
 }: {
+  imagesOnly?: boolean;
   purpose: "textbook" | "student_material" | "knowledge_source";
   onUploaded: (id: string, name?: string) => Promise<void>;
 }) {
@@ -65,7 +67,7 @@ export function UploadInput({
       purpose === "knowledge_source"
         ? KNOWLEDGE_TYPES
         : ["application/pdf", "image/png", "image/jpeg", "image/webp"];
-    if (!f || !allowed.includes(f.type)) {
+    if (!f || !allowed.includes(f.type) || (imagesOnly && !f.type.startsWith("image/"))) {
       setError(
         purpose === "knowledge_source"
           ? "请选择 TXT、Markdown、PDF、JPG、PNG 或 WebP 文件"
@@ -171,7 +173,7 @@ export function UploadInput({
         type="file"
         className="sr-only"
         accept={
-          purpose === "textbook"
+          imagesOnly ? "image/png,image/jpeg,image/webp" : purpose === "textbook"
             ? "application/pdf"
             : purpose === "knowledge_source"
               ? ".txt,.md,.markdown,.pdf,image/jpeg,image/png,image/webp"

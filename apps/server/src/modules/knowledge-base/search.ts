@@ -40,6 +40,7 @@ export async function searchPublishedKnowledge(
          SELECT 1 FROM unnest($1::text[]) AS pattern
          WHERE title ILIKE '%' || pattern || '%' ESCAPE '\\'
             OR summary ILIKE '%' || pattern || '%' ESCAPE '\\'
+            OR document_text ILIKE '%' || pattern || '%' ESCAPE '\\'
        )
      ORDER BY (
          SELECT coalesce(max(char_length(pattern)), 0)

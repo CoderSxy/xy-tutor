@@ -146,7 +146,19 @@ export function buildApp(deps: AppDependencies) {
         deps.database!,
         auth,
         deps.fileStore,
-        async (actor, id): Promise<boolean> => catalog.canReadFile(actor, id),
+        async (actor, id): Promise<boolean> => {
+          if (await catalog.canReadFile(actor, id)) return true;
+          const result = await deps.database!.pool.query(
+            `SELECT 1 FROM files f WHERE f.id=$1 AND f.purpose='knowledge_source'
+               AND f.content_type IN ('image/png','image/jpeg','image/webp')
+               AND EXISTS (
+                 SELECT 1 FROM knowledge_items i WHERE i.status='published'
+                   AND jsonb_path_exists(i.document, '$.** ? (@.type == "knowledgeImage" && @.attrs.fileId == $id)', jsonb_build_object('id', f.id::text))
+               )`,
+            [id],
+          );
+          return !!result.rowCount;
+        },
       );
       const catalog: CatalogService = new CatalogService(
         deps.database!,

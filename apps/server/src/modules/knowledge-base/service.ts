@@ -8,6 +8,7 @@ import {
   editItemInput,
   type KnowledgeBatchDTO,
   type KnowledgeItemDTO,
+  type KnowledgeDocument,
   type KnowledgeItemStatus,
   type KnowledgeParseRunDTO,
 } from "../../../../../packages/contracts/src/knowledge-base.js";
@@ -18,6 +19,7 @@ import {
 import type { PoolClient } from "pg";
 import type { JobQueue } from "../../jobs/queue.js";
 import { requireAdmin } from "../auth/policy.js";
+import { readDocument, snapshotKnowledge } from "./documents.js";
 import { escapeLike } from "./search.js";
 
 type BatchRow = {
@@ -35,8 +37,12 @@ type FileRow = {
 
 type ItemRow = {
   id: string;
-  batch_id: string;
-  parse_run_id: string;
+  batch_id: string | null;
+  parse_run_id: string | null;
+  document: KnowledgeDocument | null;
+  document_text: string;
+  current_version_id: string | null;
+  base_version_id: string | null;
   title: string;
   summary: string;
   status: KnowledgeItemStatus;
@@ -69,15 +75,30 @@ async function replacementTarget(
   candidate: ItemRow,
   replaced: Set<string>,
 ): Promise<string | null> {
+  if (
+    candidate.replaces_item_id &&
+    replaced.has(candidate.replaces_item_id) &&
+    !candidate.batch_id
+  )
+    throw new AppError("CONFLICT", 409, "同一个知识点一次只能发布一份修订稿");
   if (candidate.replaces_item_id && !replaced.has(candidate.replaces_item_id)) {
     const target = (
-      await tx.query<{ id: string; status: string }>(
-        "SELECT id,status FROM knowledge_items WHERE id=$1 FOR UPDATE",
+      await tx.query<{
+        id: string;
+        status: string;
+        current_version_id: string | null;
+      }>(
+        "SELECT id,status,current_version_id FROM knowledge_items WHERE id=$1 FOR UPDATE",
         [candidate.replaces_item_id],
       )
     ).rows[0];
     if (!target || target.status !== "published")
       throw new AppError("CONFLICT", 409, "被替换的知识点未发布");
+    if (
+      (candidate.batch_id === null || candidate.base_version_id !== null) &&
+      target.current_version_id !== candidate.base_version_id
+    )
+      throw new AppError("CONFLICT", 409, "发布版本已更新，请重新审核");
     return target.id;
   }
   const matches = (
@@ -97,6 +118,8 @@ function itemDTO(row: ItemRow): KnowledgeItemDTO {
     id: row.id,
     batchId: row.batch_id,
     parseRunId: row.parse_run_id,
+    document: row.document,
+    versionId: row.current_version_id,
     title: row.title,
     summary: row.summary,
     status: row.status,
@@ -158,10 +181,7 @@ export class KnowledgeBaseService {
         for (const fileId of v.fileIds) {
           const file = byId.get(fileId);
           if (!file) throw new AppError("NOT_FOUND", 404, "文件不存在");
-          if (
-            file.purpose !== "knowledge_source" ||
-            file.status !== "ready"
-          )
+          if (file.purpose !== "knowledge_source" || file.status !== "ready")
             throw new AppError("CONFLICT", 409, "文件尚未就绪或不是知识点资料");
           if (
             !KNOWLEDGE_SOURCE_CONTENT_TYPES.includes(
@@ -309,12 +329,84 @@ export class KnowledgeBaseService {
       )
     ).rows[0]!.n;
     const rows = await this.db.pool.query<ItemRow>(
-      `SELECT id,batch_id,parse_run_id,title,summary,status,replaces_item_id,published_at,created_at,updated_at
+      `SELECT *
        FROM knowledge_items ${where}
        ORDER BY updated_at DESC, id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, query.limit, query.offset],
     );
     return { items: rows.rows.map(itemDTO), total };
+  }
+
+  private async validateImages(
+    tx: PoolClient,
+    body: ReturnType<typeof readDocument> | null,
+  ) {
+    if (body?.fileIds.length) {
+      const { rowCount } = await tx.query(
+        `SELECT id FROM files WHERE id=ANY($1::uuid[]) AND purpose='knowledge_source'
+           AND student_id IS NULL AND status='ready' AND content_type IN ('image/png','image/jpeg','image/webp')`,
+        [body.fileIds],
+      );
+      if (rowCount !== body.fileIds.length)
+        throw new AppError("VALIDATION", 422, "正文图片不可用");
+    }
+  }
+
+  async createDraft(actor: Actor, input: unknown): Promise<KnowledgeItemDTO> {
+    requireAdmin(actor);
+    const v = editItemInput
+      .extend({
+        document: z.unknown().optional(),
+        replacesItemId: z.uuid().optional(),
+        baseVersionId: z.uuid().nullable().optional(),
+      })
+      .parse(input);
+    const body = v.document ? readDocument(v.document) : null;
+    return inTransaction(this.db, async (tx) => {
+      if (v.replacesItemId) {
+        const {
+          rows: [target],
+        } = await tx.query<ItemRow>(
+          "SELECT * FROM knowledge_items WHERE id=$1 AND status='published' FOR UPDATE",
+          [v.replacesItemId],
+        );
+        if (!target || target.current_version_id !== (v.baseVersionId ?? null))
+          throw new AppError("CONFLICT", 409, "发布版本已更新，请重新加载");
+      }
+      await this.validateImages(tx, body);
+      const {
+        rows: [item],
+      } = await tx.query<ItemRow>(
+        `INSERT INTO knowledge_items(title,summary,status,replaces_item_id,base_version_id,document,document_text)
+         VALUES($1,$2,'pending_review',$3,$4,$5,$6) RETURNING *`,
+        [
+          v.title,
+          v.summary,
+          v.replacesItemId ?? null,
+          v.baseVersionId ?? null,
+          body?.document ?? null,
+          body?.text ?? "",
+        ],
+      );
+      return itemDTO(item!);
+    });
+  }
+
+  async readPublished(id: string) {
+    const {
+      rows: [item],
+    } = await this.db.pool.query<ItemRow>(
+      "SELECT * FROM knowledge_items WHERE id=$1 AND status='published'",
+      [id],
+    );
+    if (!item) throw new AppError("NOT_FOUND", 404, "知识点未发布");
+    return {
+      id: item.id,
+      title: item.title,
+      summary: item.summary,
+      document: item.document,
+      versionId: item.current_version_id,
+    };
   }
 
   async updateItem(
@@ -324,29 +416,46 @@ export class KnowledgeBaseService {
   ): Promise<KnowledgeItemDTO> {
     requireAdmin(actor);
     z.uuid().parse(id);
-    const parsed = editItemInput.safeParse(input);
+    const parsed = editItemInput
+      .extend({ document: z.unknown().optional() })
+      .safeParse(input);
     if (!parsed.success)
       throw new AppError("VALIDATION", 422, "知识点参数不正确");
     return inTransaction(this.db, async (tx) => {
       const item = (
         await tx.query<ItemRow>(
-          "SELECT id,batch_id,parse_run_id,title,summary,status,replaces_item_id,published_at,created_at,updated_at FROM knowledge_items WHERE id=$1 FOR UPDATE",
+          "SELECT * FROM knowledge_items WHERE id=$1 FOR UPDATE",
           [id],
         )
       ).rows[0];
       if (!item) throw new AppError("NOT_FOUND", 404, "知识点不存在");
-      if (item.status === "discarded")
+      if (item.status === "discarded" || item.status === "withdrawn")
         throw new AppError("CONFLICT", 409, "已丢弃的知识点不能修改");
+      const body =
+        parsed.data.document === undefined
+          ? null
+          : readDocument(parsed.data.document);
+      if (body && item.status !== "pending_review")
+        throw new AppError("CONFLICT", 409, "已发布正文请创建修订稿");
+      await this.validateImages(tx, body);
       const updated = (
         await tx.query<ItemRow>(
-          "UPDATE knowledge_items SET title=$2,summary=$3,updated_at=now() WHERE id=$1 RETURNING id,batch_id,parse_run_id,title,summary,status,replaces_item_id,published_at,created_at,updated_at",
-          [id, parsed.data.title, parsed.data.summary],
+          "UPDATE knowledge_items SET title=$2,summary=$3,document=coalesce($4,document),document_text=coalesce($5,document_text),updated_at=now() WHERE id=$1 RETURNING *",
+          [
+            id,
+            parsed.data.title,
+            parsed.data.summary,
+            body?.document ?? null,
+            body?.text ?? null,
+          ],
         )
       ).rows[0]!;
       await tx.query(
         "INSERT INTO audit_events(actor_id,action,details) VALUES($1,'knowledge.item.update',$2)",
         [actor.userId, JSON.stringify({ itemId: id })],
       );
+      if (updated.status === "published")
+        updated.current_version_id = await snapshotKnowledge(tx, id);
       return itemDTO(updated);
     });
   }
@@ -382,7 +491,7 @@ export class KnowledgeBaseService {
     return inTransaction(this.db, async (tx) => {
       const rows = (
         await tx.query<ItemRow>(
-          "SELECT id,batch_id,parse_run_id,title,summary,status,replaces_item_id,published_at,created_at,updated_at FROM knowledge_items WHERE id=ANY($1::uuid[]) FOR UPDATE",
+          "SELECT * FROM knowledge_items WHERE id=ANY($1::uuid[]) FOR UPDATE",
           [unique],
         )
       ).rows;
@@ -399,8 +508,14 @@ export class KnowledgeBaseService {
         if (targetId) {
           const updated = (
             await tx.query<ItemRow>(
-              "UPDATE knowledge_items SET title=$2,summary=$3,updated_at=now() WHERE id=$1 RETURNING id,batch_id,parse_run_id,title,summary,status,replaces_item_id,published_at,created_at,updated_at",
-              [targetId, candidate.title, candidate.summary],
+              "UPDATE knowledge_items SET title=$2,summary=$3,document=coalesce($4,document),document_text=CASE WHEN $4::jsonb IS NULL THEN document_text ELSE $5 END,updated_at=now() WHERE id=$1 RETURNING *",
+              [
+                targetId,
+                candidate.title,
+                candidate.summary,
+                candidate.document,
+                candidate.document_text,
+              ],
             )
           ).rows[0]!;
           await tx.query(
@@ -408,15 +523,17 @@ export class KnowledgeBaseService {
             [candidate.id],
           );
           replaced.add(targetId);
+          updated.current_version_id = await snapshotKnowledge(tx, targetId);
           published.push(itemDTO(updated));
           continue;
         }
         const updated = (
           await tx.query<ItemRow>(
-            "UPDATE knowledge_items SET status='published',published_at=now(),updated_at=now() WHERE id=$1 RETURNING id,batch_id,parse_run_id,title,summary,status,replaces_item_id,published_at,created_at,updated_at",
+            "UPDATE knowledge_items SET status='published',published_at=now(),updated_at=now() WHERE id=$1 RETURNING *",
             [candidate.id],
           )
         ).rows[0]!;
+        updated.current_version_id = await snapshotKnowledge(tx, id);
         published.push(itemDTO(updated));
       }
       await tx.query(
@@ -489,8 +606,12 @@ export class KnowledgeBaseService {
       )
     ).rows[0];
     if (!item) throw new AppError("NOT_FOUND", 404, "知识点不存在");
-    if (item.status !== "published")
-      throw new AppError("CONFLICT", 409, "只有已发布知识点可以再解析");
+    if (item.status !== "published" || !item.batch_id)
+      throw new AppError(
+        "CONFLICT",
+        409,
+        "只有带有原始资料的已发布知识点可以再解析",
+      );
     return this.scheduleReparse(
       actor,
       item.batch_id,

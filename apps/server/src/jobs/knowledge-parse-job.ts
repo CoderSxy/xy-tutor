@@ -96,11 +96,17 @@ export async function parseKnowledgeRun(
       )
     ).rows;
     const store = uploads.store;
-    let focus: { title: string; summary: string } | undefined;
+    let focus:
+      | { title: string; summary: string; current_version_id: string | null }
+      | undefined;
     if (options.replacesItemId) {
       const source = (
-        await db.pool.query<{ title: string; summary: string }>(
-          "SELECT title,summary FROM knowledge_items WHERE id=$1",
+        await db.pool.query<{
+          title: string;
+          summary: string;
+          current_version_id: string | null;
+        }>(
+          "SELECT title,summary,current_version_id FROM knowledge_items WHERE id=$1",
           [options.replacesItemId],
         )
       ).rows[0];
@@ -110,8 +116,13 @@ export async function parseKnowledgeRun(
     const publishedItems = focus
       ? []
       : (
-          await db.pool.query<{ id: string; title: string; summary: string }>(
-            `SELECT id,title,summary FROM knowledge_items
+          await db.pool.query<{
+            id: string;
+            title: string;
+            summary: string;
+            current_version_id: string | null;
+          }>(
+            `SELECT id,title,summary,current_version_id FROM knowledge_items
              WHERE batch_id=$1 AND status='published'
              ORDER BY updated_at DESC, id DESC LIMIT 30`,
             [run.batch_id],
@@ -185,9 +196,21 @@ export async function parseKnowledgeRun(
                 ? null
                 : publishedReplacementId(item, publishedItems, claimed);
           if (replacesItemId) claimed.add(replacesItemId);
+          const baseVersionId =
+            focus?.current_version_id ??
+            publishedItems.find((item) => item.id === replacesItemId)
+              ?.current_version_id ??
+            null;
           await tx.query(
-            "INSERT INTO knowledge_items(batch_id,parse_run_id,title,summary,status,replaces_item_id) VALUES($1,$2,$3,$4,'pending_review',$5)",
-            [run.batch_id, runId, item.title, item.summary, replacesItemId],
+            "INSERT INTO knowledge_items(batch_id,parse_run_id,title,summary,status,replaces_item_id,base_version_id) VALUES($1,$2,$3,$4,'pending_review',$5,$6)",
+            [
+              run.batch_id,
+              runId,
+              item.title,
+              item.summary,
+              replacesItemId,
+              baseVersionId,
+            ],
           );
         }
       }

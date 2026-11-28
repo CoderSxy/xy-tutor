@@ -10,7 +10,10 @@ import {
   useKnowledgeBatch,
   useKnowledgeItems,
 } from "../../features/knowledge-base/api";
-import { KnowledgeItemEditor } from "../../features/knowledge-base/ItemEditor";
+import {
+  KnowledgeItemEditor,
+  type KnowledgeEditorPatch,
+} from "../../features/knowledge-base/ItemEditor";
 import {
   knowledgeStatus,
   knowledgeRunStatus,
@@ -74,7 +77,7 @@ export function KnowledgeReview() {
 
   const saveItem = async (
     item: KnowledgeItemDTO,
-    patch: { title: string; summary: string },
+    patch: KnowledgeEditorPatch,
   ) => {
     setError("");
     try {
@@ -159,9 +162,7 @@ export function KnowledgeReview() {
       <div className="section-head">
         <div className="page-heading">
           <h1>检查知识点</h1>
-          <p>
-            逐条修改标题与总结后确认发布；未确认的内容不会展示给学生。
-          </p>
+          <p>逐条修改标题与总结后确认发布；未确认的内容不会展示给学生。</p>
         </div>
         <Button asChild variant="outline">
           <Link to="/admin/knowledge">返回知识点列表</Link>
@@ -199,9 +200,7 @@ export function KnowledgeReview() {
       {batchData.files.length > 0 && (
         <section className="panel">
           <p className="muted text-small">资料文件</p>
-          <p>
-            {batchData.files.map((file) => file.name).join("、")}
-          </p>
+          <p>{batchData.files.map((file) => file.name).join("、")}</p>
         </section>
       )}
       <section className="panel section-spacer">

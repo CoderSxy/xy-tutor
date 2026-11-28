@@ -64,9 +64,7 @@ function build(db: Database, modelConfigured = true) {
   return buildApp({
     database: db,
     config,
-    gateway: modelConfigured
-      ? ({} as unknown as ModelGateway)
-      : undefined,
+    gateway: modelConfigured ? ({} as unknown as ModelGateway) : undefined,
   });
 }
 
@@ -176,7 +174,10 @@ it("publishes pending items and lists them by status", async () =>
       expect(all.statusCode).toBe(200);
       expect(all.json()).toMatchObject({ total: 2 });
       expect(
-        all.json().items.map((item: { id: string }) => item.id).sort(),
+        all
+          .json()
+          .items.map((item: { id: string }) => item.id)
+          .sort(),
       ).toEqual([first, second].sort());
 
       const pending = await app.inject({
@@ -210,7 +211,10 @@ it("publishes pending items and lists them by status", async () =>
       expect(byBatch.statusCode).toBe(200);
       expect(byBatch.json()).toMatchObject({ total: 2 });
       expect(
-        byBatch.json().items.map((item: { id: string }) => item.id).sort(),
+        byBatch
+          .json()
+          .items.map((item: { id: string }) => item.id)
+          .sort(),
       ).toEqual([first, second].sort());
     } finally {
       await app.close();
@@ -441,9 +445,8 @@ it("reparses a published item into a replacement run without editing it", async 
         itemCount: 0,
       });
 
-      const job = (
-        await db.pool.query("SELECT kind,payload FROM jobs")
-      ).rows[0];
+      const job = (await db.pool.query("SELECT kind,payload FROM jobs"))
+        .rows[0];
       expect(job.kind).toBe("knowledge.parse");
       expect(job.payload).toEqual({
         runId: response.json().id,
@@ -662,6 +665,68 @@ it("records a failed reparse when the model is not configured", async () =>
       expect(
         (await db.pool.query("SELECT count(*)::int AS n FROM jobs")).rows[0].n,
       ).toBe(0);
+    } finally {
+      await app.close();
+    }
+  }));
+
+it("publishes rich drafts with stable IDs and rejects a stale revision", async () =>
+  withTestDb(async (db) => {
+    const f = await fixture(db);
+    const app = build(db);
+    const headers = { ...sessionCookie(f.adminToken), origin: config.origin };
+    const call = (url: string, payload: object) =>
+      app.inject({ method: "POST", url, headers, payload });
+    const drafts = "/api/admin/knowledge/items/drafts";
+    const publish = "/api/admin/knowledge/items/publish";
+    const document = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "inlineMath", attrs: { latex: "\\frac{1}{2}" } }],
+        },
+      ],
+    };
+    try {
+      const response = await call(drafts, {
+        title: "分数",
+        summary: "第一版",
+        document,
+      });
+      expect(response.statusCode).toBe(200);
+      const { id } = response.json();
+      const read = () =>
+        app.inject({
+          url: `/api/knowledge/items/${id}`,
+          headers: sessionCookie(f.studentToken),
+        });
+      expect((await read()).statusCode).toBe(404);
+      const first = await call(publish, { ids: [id] });
+      expect(first.statusCode).toBe(200);
+      const current = (await read()).json();
+      expect(current).toMatchObject({ id, summary: "第一版", document });
+      const changes = {
+        title: "分数",
+        summary: "第二版",
+        replacesItemId: id,
+        baseVersionId: current.versionId,
+      };
+      const draft = await call(drafts, changes);
+      const stale = await call(drafts, { ...changes, summary: "过期稿" });
+      expect((await read()).json().summary).toBe("第一版");
+      expect((await call(publish, { ids: [draft.json().id] })).statusCode).toBe(
+        200,
+      );
+      expect((await call(publish, { ids: [stale.json().id] })).statusCode).toBe(
+        409,
+      );
+      expect((await read()).json()).toMatchObject({ id, summary: "第二版" });
+      expect(
+        (await call("/api/admin/knowledge/items/withdraw", { ids: [id] }))
+          .statusCode,
+      ).toBe(200);
+      expect((await read()).statusCode).toBe(404);
     } finally {
       await app.close();
     }

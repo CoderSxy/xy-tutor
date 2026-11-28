@@ -12,7 +12,10 @@ import { Field, Input, Select, Textarea } from "../../components/ui/field";
 import { StatusPanel } from "../../components/StatusPanel";
 import { UploadInput } from "../../features/uploads/UploadInput";
 import { useKnowledgeItems } from "../../features/knowledge-base/api";
-import { KnowledgeItemEditor } from "../../features/knowledge-base/ItemEditor";
+import {
+  KnowledgeItemEditor,
+  type KnowledgeEditorPatch,
+} from "../../features/knowledge-base/ItemEditor";
 import {
   knowledgeStatus,
   knowledgeRunStatus,
@@ -24,6 +27,7 @@ type BatchList = { items: KnowledgeBatchDTO[]; total: number };
 export function Knowledge() {
   const a = useAuth();
   const navigate = useNavigate();
+  const [writing, setWriting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [text, setText] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -74,14 +78,17 @@ export function Knowledge() {
     setError("");
     setStatus("");
     try {
-      const batch = await api<KnowledgeBatchDTO>("/api/admin/knowledge/batches", {
-        method: "POST",
-        ...jsonBody({
-          ...(text.trim() ? { text: text.trim() } : {}),
-          fileIds: files.map((file) => file.id),
-          ...(prompt.trim() ? { extraPrompt: prompt.trim() } : {}),
-        }),
-      });
+      const batch = await api<KnowledgeBatchDTO>(
+        "/api/admin/knowledge/batches",
+        {
+          method: "POST",
+          ...jsonBody({
+            ...(text.trim() ? { text: text.trim() } : {}),
+            fileIds: files.map((file) => file.id),
+            ...(prompt.trim() ? { extraPrompt: prompt.trim() } : {}),
+          }),
+        },
+      );
       navigate(`/admin/knowledge/${batch.id}`);
     } catch (e) {
       setError(errorMessage(e));
@@ -91,20 +98,74 @@ export function Knowledge() {
 
   const saveItem = async (
     item: KnowledgeItemDTO,
-    patch: { title: string; summary: string },
+    patch: KnowledgeEditorPatch,
   ) => {
     setError("");
     try {
-      await api(`/api/admin/knowledge/items/${item.id}`, {
-        method: "PATCH",
-        ...jsonBody(patch),
-      });
+      const published = item.status === "published";
+      await api(
+        published
+          ? "/api/admin/knowledge/items/drafts"
+          : `/api/admin/knowledge/items/${item.id}`,
+        {
+          method: published ? "POST" : "PATCH",
+          ...jsonBody(
+            published
+              ? {
+                  ...patch,
+                  document: patch.document ?? item.document,
+                  replacesItemId: item.id,
+                  baseVersionId: item.versionId ?? null,
+                }
+              : patch,
+          ),
+        },
+      );
       setEditing(undefined);
-      setStatus("知识点已保存");
+      setStatus(published ? "修订稿已保存，等待发布" : "知识点已保存");
       items.reload();
       batches.reload();
     } catch (e) {
       setError(errorMessage(e));
+    }
+  };
+
+  const createDraft = async (patch: KnowledgeEditorPatch) => {
+    setError("");
+    try {
+      await api("/api/admin/knowledge/items/drafts", {
+        method: "POST",
+        ...jsonBody(patch),
+      });
+      setWriting(false);
+      setStatusFilter("pending_review");
+      setAppliedSearch("");
+      setSearch("");
+      items.reload();
+      setStatus("知识点草稿已保存，等待发布");
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const changePublication = async (
+    id: string,
+    action: "publish" | "withdraw",
+  ) => {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/knowledge/items/${action}`, {
+        method: "POST",
+        ...jsonBody({ ids: [id] }),
+      });
+      items.reload();
+      batches.reload();
+      setStatus(action === "publish" ? "知识点已发布" : "知识点已撤回");
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -280,10 +341,32 @@ export function Knowledge() {
             </form>
           </div>
         </div>
+        <div className="form-actions">
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={writing}
+            onClick={() => setWriting(!writing)}
+          >
+            手工录入知识点
+          </Button>
+        </div>
+        {writing && (
+          <KnowledgeItemEditor
+            item={{ title: "", summary: "" }}
+            saveLabel="保存待审核草稿"
+            onSave={createDraft}
+            onCancel={() => setWriting(false)}
+          />
+        )}
         {items.loading && !items.data ? (
           <StatusPanel state="loading" title="正在读取知识点" />
         ) : items.error ? (
-          <StatusPanel state="error" title={items.error} onRetry={items.reload} />
+          <StatusPanel
+            state="error"
+            title={items.error}
+            onRetry={items.reload}
+          />
         ) : items.data?.items.length ? (
           items.data.items.map((item) => (
             <div className="list-row" key={item.id}>
@@ -297,7 +380,8 @@ export function Knowledge() {
               <span className="badge">{knowledgeStatus[item.status]}</span>
               {editing !== item.id && (
                 <div className="row-actions">
-                  {item.status !== "discarded" && (
+                  {(item.status === "pending_review" ||
+                    item.status === "published") && (
                     <Button
                       variant="outline"
                       onClick={() => {
@@ -308,7 +392,31 @@ export function Knowledge() {
                       编辑
                     </Button>
                   )}
+                  {item.status === "pending_review" && (
+                    <Button
+                      disabled={busy}
+                      onClick={() => void changePublication(item.id, "publish")}
+                    >
+                      确认发布
+                    </Button>
+                  )}
                   {item.status === "published" && (
+                    <>
+                      <Button asChild variant="outline">
+                        <Link to={`/knowledge/${item.id}`}>查看已发布正文</Link>
+                      </Button>
+                      <Button
+                        disabled={busy}
+                        variant="ghost"
+                        onClick={() =>
+                          void changePublication(item.id, "withdraw")
+                        }
+                      >
+                        撤回
+                      </Button>
+                    </>
+                  )}
+                  {item.status === "published" && item.batchId && (
                     <Button
                       variant="outline"
                       onClick={() => {
@@ -325,6 +433,9 @@ export function Knowledge() {
                 <div className="panel section-spacer">
                   <KnowledgeItemEditor
                     item={item}
+                    saveLabel={
+                      item.status === "published" ? "保存修订稿" : undefined
+                    }
                     onSave={(patch) => saveItem(item, patch)}
                     onCancel={() => setEditing(undefined)}
                   />
