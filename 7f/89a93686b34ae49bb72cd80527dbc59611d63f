@@ -1,0 +1,56 @@
+apps/web/src/routes/Profile.tsx
+  s_5cdb11ce3b1c76::t_7aac43e1a96a78 1
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 205
+apps/server/src/modules/personal-memory/routes.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 1-6,12-13,32
+  s_5cdb11ce3b1c76::t_7aac43e1a96a78 7-11,14-31
+tests/integration/personal-memory.test.ts
+  s_5cdb11ce3b1c76::t_7aac43e1a96a78 1-159
+apps/server/src/modules/personal-memory/service.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 93,98-101,137
+  s_5cdb11ce3b1c76::t_7aac43e1a96a78 13-16,20-23,48-54,61-68,77-81,84-87,102-103,106-109,123-124,126-133,143-146,151-153,172-174,178-179,197-200,202-204,217-222,273-276
+  s_5cdb11ce3b1c76::t_f09ca969a1e553 1-12,17-19,24-47,55-60,69-76,82-83,88-92,94-97,104-105,110-122,125,134-136,138-142,147-150,154-171,175-177,180-196,201,205-216,223-272,277-289
+apps/server/src/agent/tools.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 11
+apps/web/src/lib/types.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 27
+apps/server/src/agent/context.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 1,27,151-154,173-180
+apps/server/src/config.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 22,32,55
+packages/db/migrations/meta/_journal.json
+  s_5cdb11ce3b1c76::t_f09ca969a1e553 228-234
+packages/db/migrations/0032_personal_memory.sql
+  s_5cdb11ce3b1c76::t_f09ca969a1e553 1-21
+apps/server/src/app.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 1-2,264-266,330,379,405
+apps/server/src/agent/tutor.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 69
+apps/web/src/features/personal-memory/PersonalMemoryPanel.tsx
+  s_5cdb11ce3b1c76::t_7aac43e1a96a78 1-190
+packages/contracts/src/personal-memory.ts
+  s_5cdb11ce3b1c76::t_7aac43e1a96a78 3-13,19-24
+  s_5cdb11ce3b1c76::t_f09ca969a1e553 1-2,14-18,25-33
+apps/server/src/modules/learning/summaries.ts
+  s_5cdb11ce3b1c76::t_8e7edd02ea5049 1,29,77,129-130
+.env.example
+  s_5cdb11ce3b1c76::t_2d70aaa1d0aa26 48-50
+packages/db/src/schema/personal-memory.ts
+  s_5cdb11ce3b1c76::t_f2ddfe40f33491 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f89a93686b34ae49bb72cd80527dbc59611d63f",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
