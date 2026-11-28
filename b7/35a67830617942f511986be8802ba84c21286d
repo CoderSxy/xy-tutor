@@ -1,0 +1,48 @@
+packages/db/migrations/meta/_journal.json
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 235-241
+apps/server/src/main.ts
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 1,15
+packages/db/migrations/0033_knowledge_embeddings.sql
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 1-12
+apps/server/src/modules/knowledge-base/search.ts
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 1,31,34,39,64-104
+  s_5cdb11ce3b1c76::t_b98255c99785e6 105
+apps/server/src/agent/tools.ts
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 1,13,112,115,118
+apps/server/src/modules/knowledge-base/embedding.ts
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 1-321
+tests/integration/knowledge-search.test.ts
+  s_5cdb11ce3b1c76::t_9ad808336ff885 261,263,284,286,309,311,315-368
+  s_5cdb11ce3b1c76::t_b69a9b8a526f64 88-92,228-260,262,264-283,285,287-308,310,312-314
+apps/server/src/app.ts
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 1,89,174,177,383,408
+apps/server/src/modules/knowledge-base/service.ts
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 22,165,460,528,538,549-552
+  s_5cdb11ce3b1c76::t_659a3910ad63d9 553-554
+packages/contracts/src/knowledge-base.ts
+  s_5cdb11ce3b1c76::t_fc313131c5d5ec 76,109
+.env.example
+  s_5cdb11ce3b1c76::t_9b5483163db08f 51-57
+apps/server/src/ops/backfill-knowledge.ts
+  s_5cdb11ce3b1c76::t_bc3b48267b83a7 1-29
+packages/db/src/schema/knowledge-embeddings.ts
+  s_5cdb11ce3b1c76::t_ae72c7c827fb03 1-41
+tests/unit/knowledge-embedding.test.ts
+  s_5cdb11ce3b1c76::t_a6afcdd5dc3ea6 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b735a67830617942f511986be8802ba84c21286d",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
