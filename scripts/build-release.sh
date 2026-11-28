@@ -18,6 +18,7 @@ trap cleanup 0
 trap 'exit 1' 1 2 3 15
 # No --push: a local exporter writes a directory, not a registry image.
 docker buildx build --platform "$PLATFORM" --file infra/Dockerfile \
+  --build-arg "PNPM_REGISTRY=${PNPM_REGISTRY:-https://registry.npmjs.org}" \
   --target release --output "type=local,dest=$WORK_DIR/files" .
 for required in backend/dist/server/apps/server/src/main.js \
   backend/dist/server/packages/db/src/migrate.js \

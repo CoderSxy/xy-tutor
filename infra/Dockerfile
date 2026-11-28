@@ -1,6 +1,7 @@
 # Build on a development/CI machine, then transfer the images to ECS.
 FROM node:22-bookworm-slim AS build
-ENV CI=true
+ARG PNPM_REGISTRY=https://registry.npmjs.org
+ENV CI=true npm_config_registry=${PNPM_REGISTRY}
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.30.3 --activate
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
