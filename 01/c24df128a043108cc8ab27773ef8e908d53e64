@@ -1,0 +1,43 @@
+apps/server/src/modules/learning/mistakes.ts
+  s_5cdb11ce3b1c76::t_19aa33e16ba66a 1,216-218,222-240,250,252-258,261
+  s_5cdb11ce3b1c76::t_6923bc5cb3f97c 241-249,251,259-260,262-274,399-412,420-424
+apps/server/src/app.ts
+  s_5cdb11ce3b1c76::t_19aa33e16ba66a 410
+apps/web/src/routes/MaterialReview.tsx
+  s_5cdb11ce3b1c76::t_19aa33e16ba66a 17,256-258
+  s_5cdb11ce3b1c76::t_6923bc5cb3f97c 168-172
+  s_5cdb11ce3b1c76::t_0b67134b7574e2 2
+apps/server/src/jobs/queue.ts
+  s_5cdb11ce3b1c76::t_19aa33e16ba66a 30-34,39-40,76,80-81
+apps/server/src/jobs/runner.ts
+  s_5cdb11ce3b1c76::t_19aa33e16ba66a 30,40-46
+tests/integration/mistake-backfill.test.ts
+  s_5cdb11ce3b1c76::t_cbcd5474ecd6d2 130,196-200,240-245
+apps/server/src/modules/learning/mistake-backfill.ts
+  s_5cdb11ce3b1c76::t_6923bc5cb3f97c 80,150
+apps/web/src/routes/Mistakes.tsx
+  s_5cdb11ce3b1c76::t_19aa33e16ba66a 76-79
+apps/server/src/modules/materials/service.ts
+  s_5cdb11ce3b1c76::t_19aa33e16ba66a 167,213,247,260,266-270
+  s_5cdb11ce3b1c76::t_0c988e01945495 142
+tests/integration/assessment-mistake-sync.test.ts
+  s_5cdb11ce3b1c76::t_e06121577f3591 10,335-357
+tests/integration/materials.test.ts
+  s_5cdb11ce3b1c76::t_8c1afac5eb7ee9 4,71,137-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01c24df128a043108cc8ab27773ef8e908d53e64",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
