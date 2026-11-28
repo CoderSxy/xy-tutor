@@ -1,0 +1,41 @@
+apps/server/src/jobs/summary-job.ts
+  s_5cdb11ce3b1c76::t_d9bbfef4dc29f3 6-12
+apps/server/src/modules/learning/tasks.ts
+  s_5cdb11ce3b1c76::t_d9bbfef4dc29f3 1,187-188,192,194
+apps/server/src/modules/knowledge-base/service.ts
+  s_5cdb11ce3b1c76::t_d9bbfef4dc29f3 434-435
+tests/integration/personal-memory.test.ts
+  s_5cdb11ce3b1c76::t_d9bbfef4dc29f3 171-173,179-188,191-199,202-205,209-217
+  s_5cdb11ce3b1c76::t_ff89517e8c9e94 1-2,162-170,174-178,189-190,200-201,206-208,218-222,224-226
+  s_5cdb11ce3b1c76::t_a39bae19d787d0 223,227
+apps/server/src/modules/learning/assessments.ts
+  s_5cdb11ce3b1c76::t_d9bbfef4dc29f3 1,247-252,767-772
+apps/server/src/modules/personal-memory/service.ts
+  s_5cdb11ce3b1c76::t_d9bbfef4dc29f3 34-37,66-86
+  s_5cdb11ce3b1c76::t_877d51de1f4add 33,87-88
+tests/integration/knowledge-base-review.test.ts
+  s_5cdb11ce3b1c76::t_ff89517e8c9e94 224,270,278
+  s_5cdb11ce3b1c76::t_9e0cd51ddd9eb3 291
+apps/server/src/modules/knowledge-base/embedding.ts
+  s_5cdb11ce3b1c76::t_9c0da981f9e0b9 266,270-276
+apps/server/src/modules/learning/summaries.ts
+  s_5cdb11ce3b1c76::t_9ccd1f3e1fcd03 1-4,72-76,84-92,95,124-128,147-153
+tests/integration/knowledge-search.test.ts
+  s_5cdb11ce3b1c76::t_6503036837f154 1,307-309,317,333-339,343,351-353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7a0e03eae0aa7b1fc2b2d290e2cac361d03e702",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
