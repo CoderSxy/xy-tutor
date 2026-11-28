@@ -1,0 +1,23 @@
+docs/runbooks/personal-memory-knowledge-rollout.md
+  s_5cdb11ce3b1c76::t_927f4f0569ed0c 1-24
+infra/Dockerfile
+  s_5cdb11ce3b1c76::t_c9c04fe326ba46 3-4
+scripts/build-release.sh
+  s_5cdb11ce3b1c76::t_8ff846f7dd8003 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "270e6f18a678e2fd6897e7e4ea9cf75c43576a5c",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
