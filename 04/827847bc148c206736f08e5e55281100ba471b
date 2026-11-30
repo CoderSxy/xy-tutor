@@ -1,0 +1,47 @@
+apps/server/src/agent/prompts.ts
+  s_9f4a93d7c9bfca::t_a08046923be5e7 1
+apps/server/src/app.ts
+  s_9f4a93d7c9bfca::t_79b1fa3ec8f158 70-78,184-189,198-199,318-321,428-435
+apps/server/src/modules/learning/mistake-routes.ts
+  s_9f4a93d7c9bfca::t_9b2474f3628eaa 7-9,13-20,52-91
+apps/server/src/modules/question-bank/docx-parser.ts
+  s_9f4a93d7c9bfca::t_fd0b24b37ac610 1-60
+apps/server/src/modules/question-bank/generator.ts
+  s_9f4a93d7c9bfca::t_eec9be0a36eaae 188
+apps/server/src/modules/question-bank/routes.ts
+  s_9f4a93d7c9bfca::t_848bd0e470d1be 17,20,39,42,133-177
+apps/server/src/modules/question-bank/student-language.ts
+  s_9f4a93d7c9bfca::t_5fcf25aafa7b53 127-131
+apps/web/src/components/MarkdownRenderer.tsx
+  s_9f4a93d7c9bfca::t_d921d8c287996b 6,22
+apps/web/src/components/mathFormat.ts
+  s_9f4a93d7c9bfca::t_63467d57d5a6a3 1-67
+apps/web/src/features/uploads/UploadInput.tsx
+  s_9f4a93d7c9bfca::t_746f93a78a782f 1-5,42-56,63-67,88-94,97-99,104-106,119-122,137-141,145,217-219,285-287,292-294,311-314
+apps/web/src/features/uploads/imagePrepare.ts
+  s_9f4a93d7c9bfca::t_74bb71d8ff3785 80,124,126-147
+packages/contracts/src/conversation-images.ts
+  s_9f4a93d7c9bfca::t_6a6c4402a79353 7-8
+packages/contracts/src/file-limits.ts
+  s_9f4a93d7c9bfca::t_28e2981c976716 2-10,17,23-24,31-35,41-43,49
+packages/db/migrations/0034_question_bank_imports_and_embeddings.sql
+  s_9f4a93d7c9bfca::t_6cded8cbdb5464 1-62
+tests/unit/question-bank-import.test.ts
+  s_9f4a93d7c9bfca::t_bd2f1d95b11e73 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04827847bc148c206736f08e5e55281100ba471b",
+  "prompts": {},
+  "sessions": {
+    "s_9f4a93d7c9bfca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20c23-7eaf-74d2-91aa-3c69b74596e5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
