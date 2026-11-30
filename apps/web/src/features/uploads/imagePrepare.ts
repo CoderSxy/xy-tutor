@@ -77,7 +77,7 @@ export async function prepareChatImage(
   if (!(CHAT_IMAGE_TYPES as readonly string[]).includes(file.type))
     throw Error("请选择 JPG、PNG 或 WebP 图片");
   if (fileTooLarge("conversation_image", file.type, file.size))
-    throw Error("照片超过 15MB，请先压缩或裁剪后重试");
+    throw Error("照片超过 20MB，请先压缩或裁剪后重试");
   const bitmap = await decode(file);
   try {
     checkedAbort(signal);
@@ -121,12 +121,30 @@ export async function prepareMaterialImage(
   if (file.type === "application/pdf") return file;
   const bitmap = await decode(file);
   try {
-    if (bitmap.width * bitmap.height > 40000000)
+    if (bitmap.width * bitmap.height > MAX_IMAGE_PIXELS)
       throw Error("照片像素过大，请先裁剪后上传");
-    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
-    const width = Math.round(bitmap.width * scale);
-    const height = Math.round(bitmap.height * scale);
-    return (await render(bitmap, width, height, rotation, 0.88, false)).blob;
+    const scale = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
+    let width = Math.max(1, Math.round(bitmap.width * scale));
+    let height = Math.max(1, Math.round(bitmap.height * scale));
+    let best: { blob: Blob; width: number; height: number } | undefined;
+    for (const quality of [0.86, 0.78, 0.7]) {
+      best = await render(bitmap, width, height, rotation, quality, true);
+      if (best.blob.size <= TARGET_IMAGE_BYTES) return best.blob;
+    }
+    while (Math.max(width, height) > 1600) {
+      const longEdge = Math.max(
+        1600,
+        Math.round(Math.max(width, height) * 0.85),
+      );
+      const ratio = longEdge / Math.max(width, height);
+      width = Math.max(1, Math.round(width * ratio));
+      height = Math.max(1, Math.round(height * ratio));
+      best = await render(bitmap, width, height, rotation, 0.72, true);
+      if (best.blob.size <= TARGET_IMAGE_BYTES) return best.blob;
+    }
+    if (!best || best.blob.size > MAX_IMAGE_BYTES)
+      throw Error("图片压缩后仍超过 5MB，请裁剪后重试");
+    return best.blob;
   } finally {
     bitmap.close();
   }

@@ -1,6 +1,8 @@
 import type {
   AdminQuestionInput,
   QuestionBankEntrySummaryDTO,
+  QuestionBankImportDTO,
+  QuestionBankImportItemDTO,
   QuestionTemplateDTO,
   SkillDTO,
 } from "../../../../../packages/contracts/src/question-bank.js";
@@ -76,5 +78,80 @@ export function reviewTemplate(
   return api<QuestionTemplateDTO>(
     `/api/admin/question-bank/templates/${templateId}/review`,
     { method: "POST", ...jsonBody({ decision }) },
+  );
+}
+
+export function useQuestionImports() {
+  return useRemote<{ items: QuestionBankImportDTO[] }>(
+    "/api/admin/question-bank/imports",
+  );
+}
+
+export function useQuestionImportDetail(importId: string | undefined) {
+  return useRemote<{
+    import: QuestionBankImportDTO;
+    items: QuestionBankImportItemDTO[];
+  }>(importId ? `/api/admin/question-bank/imports/${importId}` : null);
+}
+
+export function createQuestionImport(input: {
+  fileId: string;
+  defaultSkillId?: string;
+  defaultKnowledgeItemId?: string;
+  sourceRef?: string;
+}) {
+  return api<QuestionBankImportDTO>("/api/admin/question-bank/imports", {
+    method: "POST",
+    ...jsonBody(input),
+  });
+}
+
+export function updateImportItem(
+  importId: string,
+  itemId: string,
+  patch: Partial<{
+    stem: string;
+    referenceAnswer: string;
+    skillId: string | null;
+    knowledgeItemId: string | null;
+    difficultyBand: "easy" | "medium" | "challenge";
+    complexityBand: number;
+    status: "pending" | "skipped";
+  }>,
+) {
+  return api<QuestionBankImportItemDTO>(
+    `/api/admin/question-bank/imports/${importId}/items/${itemId}`,
+    { method: "PATCH", ...jsonBody(patch) },
+  );
+}
+
+export function mergeImportItemWithPrevious(importId: string, itemId: string) {
+  return api<{ items: QuestionBankImportItemDTO[] }>(
+    `/api/admin/question-bank/imports/${importId}/items/${itemId}/merge-previous`,
+    { method: "POST" },
+  );
+}
+
+export function publishImportBatch(
+  importId: string,
+  itemIds: string[],
+  fallbackSkillId?: string,
+) {
+  return api<{ publishedCount: number; skippedDuplicates: number }>(
+    `/api/admin/question-bank/imports/${importId}/publish`,
+    {
+      method: "POST",
+      ...jsonBody({
+        itemIds,
+        ...(fallbackSkillId ? { fallbackSkillId } : {}),
+      }),
+    },
+  );
+}
+
+export function retryQuestionImport(importId: string) {
+  return api<QuestionBankImportDTO>(
+    `/api/admin/question-bank/imports/${importId}/retry`,
+    { method: "POST" },
   );
 }

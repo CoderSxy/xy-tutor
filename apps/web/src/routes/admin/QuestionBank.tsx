@@ -6,6 +6,7 @@ import { errorMessage } from "../../lib/api";
 import { useRemote } from "../../lib/useRemote";
 import { Button } from "../../components/ui/button";
 import { Field, Input, Select, Textarea } from "../../components/ui/field";
+import { Markdown } from "../../components/Markdown";
 import { StatusPanel } from "../../components/StatusPanel";
 import {
   difficultyLabels,
@@ -23,6 +24,7 @@ import {
   useSkills,
   withdrawEntry,
 } from "../../features/question-bank/api";
+import { BatchImportPanel } from "../../features/question-bank/BatchImportPanel";
 
 type KnowledgeList = { items: KnowledgeItemDTO[]; total: number };
 
@@ -147,9 +149,14 @@ export function QuestionBank() {
         </p>
       )}
       {status && <p role="status">{status}</p>}
-      <section className="panel">
+      <BatchImportPanel
+        skills={activeSkills}
+        knowledgeItems={knowledge.data?.items ?? []}
+        onPublished={reload}
+      />
+      <section className="panel section-spacer">
         <div className="section-head">
-          <h2>新增题目</h2>
+          <h2>手动新增单题</h2>
         </div>
         {activeSkills.length ? (
           <form className="form-stack" onSubmit={submitQuestion}>
@@ -183,7 +190,7 @@ export function QuestionBank() {
                 required
               />
             </Field>
-            <div className="row-actions">
+            <div className="form-grid">
               <Field label="难度">
                 <Select
                   value={difficultyBand}
@@ -205,7 +212,7 @@ export function QuestionBank() {
                 </Select>
               </Field>
             </div>
-            <div className="row-actions">
+            <div className="form-grid">
               <Field label="来源">
                 <Select
                   value={sourceType}
@@ -288,7 +295,9 @@ export function QuestionBank() {
           entries.data.items.map((entry) => (
             <div className="list-row" key={entry.id}>
               <div className="grow">
-                <h3>{entry.stem}</h3>
+                <div className="bank-entry-stem">
+                  <Markdown>{entry.stem}</Markdown>
+                </div>
                 <p className="muted text-small">
                   {entry.skillName} · {difficultyLabels[entry.difficultyBand]} ·
                   步骤复杂度 {entry.complexityBand} · 来源{" "}

@@ -4,8 +4,8 @@ import type { CapabilityReport } from "./agent.js";
 
 export const MAX_MESSAGE_IMAGES = 3;
 export const MAX_IMAGE_BYTES = 5 * 1024 ** 2;
-export const MAX_MESSAGE_IMAGE_BYTES = 15 * 1024 ** 2;
-export const MAX_SOURCE_IMAGE_BYTES = 15 * 1024 ** 2;
+export const MAX_MESSAGE_IMAGE_BYTES = 20 * 1024 ** 2;
+export const MAX_SOURCE_IMAGE_BYTES = 20 * 1024 ** 2;
 export const MAX_IMAGE_PIXELS = 40_000_000;
 export const TARGET_IMAGE_BYTES = 2 * 1024 ** 2;
 export const MAX_MESSAGE_TEXT_LENGTH = 20_000;

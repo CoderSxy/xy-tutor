@@ -37,20 +37,46 @@
 }
 .practice-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .practice-card-head h2 {
   margin: 0;
   font-size: 18px;
+}
+.practice-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .practice-choices,
 .practice-blanks {
   display: grid;
   gap: 10px;
   margin: 14px 0;
+  padding: 0;
+  border: 0;
+}
+.practice-choice-label {
+  flex: 1;
+  min-width: 0;
+}
+.practice-choice-label .markdown p {
+  margin: 0;
+}
+.practice-submit-row {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 767px) {
+  .practice-submit-row .button {
+    width: 100%;
+  }
 }
 .practice-choice {
   display: flex;

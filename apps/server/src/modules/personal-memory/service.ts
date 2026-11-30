@@ -23,6 +23,8 @@ type MemoryRow = Omit<MemoryItem, "updatedAt"> & {
 };
 
 const validEvidence = `
+  AND (m.mistake_id IS NULL OR EXISTS (SELECT 1 FROM student_mistakes sm
+    WHERE sm.id=m.mistake_id AND sm.student_id=m.student_id AND sm.lifecycle='active'))
   AND (m.task_id IS NULL OR EXISTS (SELECT 1 FROM learning_tasks t
     WHERE t.id=m.task_id AND t.student_id=m.student_id AND t.status='completed' AND t.deleted_at IS NULL))
   AND NOT EXISTS (SELECT 1 FROM evidence_invalidations i WHERE i.student_id=m.student_id AND i.evidence_version_id=m.source_version_id)
@@ -99,6 +101,26 @@ export async function enqueuePersonalMemory(
     dedupeKey: `${PERSONAL_MEMORY_JOB}:${summaryId}`,
     payload: { studentId, taskId, summaryId, generation },
   });
+}
+
+export async function recordMistakeMemory(
+  tx: PoolClient,
+  studentId: string,
+  mistakeId: string,
+  label: string,
+) {
+  const enabled = (await memoryGeneration(tx, studentId)) !== undefined;
+  if (!enabled) return;
+  const skill = label.replace(/\s+/g, " ").trim().slice(0, 48) || "错题巩固";
+  await tx.query(
+    `INSERT INTO personal_memories(student_id,memory_key,kind,content,mistake_id)
+     VALUES($1,'mistake:' || $2::uuid::text,'observation',
+       jsonb_build_object('skill',$3::text,'correct',0,'incorrect',1),$2)
+     ON CONFLICT(student_id,memory_key) DO UPDATE
+       SET content=EXCLUDED.content, mistake_id=EXCLUDED.mistake_id, updated_at=now()
+     WHERE NOT personal_memories.removed`,
+    [studentId, mistakeId, skill],
+  );
 }
 
 function profileFrom(items: MemoryRow[]) {

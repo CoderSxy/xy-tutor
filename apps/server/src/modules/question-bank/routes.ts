@@ -14,8 +14,10 @@ import { scopeForRequest } from "../learning/routes.js";
 import { searchEligibleQuestions } from "./search.js";
 import type { QuestionBankService } from "./service.js";
 import type { SkillService } from "./skills.js";
+import type { QuestionBankImportService } from "./imports.js";
 
 const idParams = z.object({ id: z.uuid() });
+const importItemParams = z.object({ id: z.uuid(), itemId: z.uuid() });
 
 const candidateQuery = z
   .object({
@@ -34,9 +36,10 @@ export function registerQuestionBank(
     database: Database;
     skills: SkillService;
     bank: QuestionBankService;
+    imports?: QuestionBankImportService;
   },
 ) {
-  const { auth, database, skills, bank } = deps;
+  const { auth, database, skills, bank, imports } = deps;
 
   app.post("/api/admin/skills", async (req) =>
     skills.create(
@@ -127,4 +130,49 @@ export function registerQuestionBank(
     const scope = await scopeForRequest(auth, req);
     return searchEligibleQuestions(database, scope, candidateQuery.parse(req.query));
   });
+
+  if (imports) {
+    app.post("/api/admin/question-bank/imports", async (req) =>
+      imports.create(requireSession(req).actor, req.body),
+    );
+    app.get("/api/admin/question-bank/imports", async (req) =>
+      imports.list(requireSession(req).actor),
+    );
+    app.get("/api/admin/question-bank/imports/:id", async (req) =>
+      imports.get(requireSession(req).actor, idParams.parse(req.params).id),
+    );
+    app.patch(
+      "/api/admin/question-bank/imports/:id/items/:itemId",
+      async (req) => {
+        const params = importItemParams.parse(req.params);
+        return imports.updateItem(
+          requireSession(req).actor,
+          params.id,
+          params.itemId,
+          req.body,
+        );
+      },
+    );
+    app.post(
+      "/api/admin/question-bank/imports/:id/items/:itemId/merge-previous",
+      async (req) => {
+        const params = importItemParams.parse(req.params);
+        return imports.mergeWithPrevious(
+          requireSession(req).actor,
+          params.id,
+          params.itemId,
+        );
+      },
+    );
+    app.post("/api/admin/question-bank/imports/:id/publish", async (req) =>
+      imports.publishBatch(
+        requireSession(req).actor,
+        idParams.parse(req.params).id,
+        req.body,
+      ),
+    );
+    app.post("/api/admin/question-bank/imports/:id/retry", async (req) =>
+      imports.retry(requireSession(req).actor, idParams.parse(req.params).id),
+    );
+  }
 }

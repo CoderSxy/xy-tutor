@@ -124,7 +124,11 @@ export function inspectStudentText(text: string): LanguageInspectResult {
     consecutive += 1;
     maxConsecutive = Math.max(maxConsecutive, consecutive);
   }
-  if (maxConsecutive >= 3 || prose.length >= 4)
+  if (
+    maxConsecutive >= 2 ||
+    prose.length >= 2 ||
+    prose.some((word) => word.length >= 4)
+  )
     return { status: "repair_required", reasonCodes: ["ENGLISH_PROSE"] };
   return { status: "accepted", reasonCodes: [] };
 }

@@ -204,3 +204,99 @@ export type QuestionGenerationRequest = z.infer<
 export type QuestionGenerationRequestInput = z.input<
   typeof questionGenerationRequestSchema
 >;
+
+export const questionBankImportStatusSchema = z.enum([
+  "queued",
+  "processing",
+  "review",
+  "published",
+  "failed",
+]);
+
+export const questionBankImportItemStatusSchema = z.enum([
+  "pending",
+  "skipped",
+  "published",
+]);
+
+export const questionBankImportCreateSchema = z
+  .object({
+    fileId: z.uuid(),
+    defaultSkillId: z.uuid().optional(),
+    defaultKnowledgeItemId: z.uuid().optional(),
+    sourceRef: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
+export const questionBankImportItemUpdateSchema = z
+  .object({
+    stem: z.string().trim().min(1).max(4000).optional(),
+    referenceAnswer: z.string().trim().max(4000).optional(),
+    skillId: z.uuid().nullable().optional(),
+    knowledgeItemId: z.uuid().nullable().optional(),
+    difficultyBand: difficultyBandSchema.optional(),
+    complexityBand: z.number().int().min(1).max(3).optional(),
+    status: z.enum(["pending", "skipped"]).optional(),
+  })
+  .strict();
+
+export const questionBankImportPublishSchema = z
+  .object({
+    itemIds: z.array(z.uuid()).min(1).max(200),
+    fallbackSkillId: z.uuid().optional(),
+  })
+  .strict();
+
+export type QuestionBankImportDTO = {
+  id: string;
+  fileId: string;
+  fileName: string;
+  contentType: string;
+  defaultSkillId: string | null;
+  defaultKnowledgeItemId: string | null;
+  sourceRef: string | null;
+  status: (typeof questionBankImportStatusSchema.options)[number];
+  totalPages: number;
+  processedPages: number;
+  candidateCount: number;
+  publishedCount: number;
+  errorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type QuestionBankImportItemDTO = {
+  id: string;
+  importId: string;
+  ordinal: number;
+  pageRange: string | null;
+  stem: string;
+  referenceAnswer: string;
+  skillId: string | null;
+  knowledgeItemId: string | null;
+  difficultyBand: DifficultyBand;
+  complexityBand: number;
+  duplicateOfEntryId: string | null;
+  duplicateSimilarity: number | null;
+  status: (typeof questionBankImportItemStatusSchema.options)[number];
+  publishedEntryId: string | null;
+};
+
+export type RelatedQuestionHit = {
+  entryId: string;
+  questionVersionId: string;
+  skillId: string;
+  skillName: string;
+  stem: string;
+  difficultyBand: DifficultyBand;
+  similarity: number;
+};
+
+export type MistakeRelatedDTO = {
+  knowledge: {
+    id: string;
+    title: string;
+    summary: string;
+  }[];
+  questions: RelatedQuestionHit[];
+};

@@ -185,7 +185,7 @@ export class QuestionGenerationService {
           {
             context: {
               systemPrompt:
-                '根据已发布知识点生成一道可明确作答的练习。只输出JSON：{stem,referenceAnswer,answerType:"number"|"choice"|"worked"|"open",requiresWorking:boolean}。',
+                '根据已发布知识点生成一道可明确作答的练习。要求：1. 题干与参考答案必须全部使用简体中文，除数学变量、函数名（如 sin/cos/log）和单位外严禁出现任何英文单词；2. 数学次方、分式和表达式使用标准 LaTeX $...$ 包裹（例如 $6x^2 - 9x$），不要裸写 x^2。只输出JSON：{stem,referenceAnswer,answerType:"number"|"choice"|"worked"|"open",requiresWorking:boolean}。',
               messages: [
                 {
                   role: "user",

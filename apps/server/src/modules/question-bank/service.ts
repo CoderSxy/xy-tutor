@@ -16,6 +16,7 @@ import {
 } from "../../../../../packages/db/src/client.js";
 import type { PoolClient } from "pg";
 import { requireAdmin } from "../auth/policy.js";
+import type { QuestionEmbeddingService } from "./embedding.js";
 
 type VersionRow = {
   version_id: string;
@@ -82,7 +83,10 @@ async function loadEntry(
 }
 
 export class QuestionBankService {
-  constructor(private db: Database) {}
+  constructor(
+    private db: Database,
+    private embedding?: QuestionEmbeddingService,
+  ) {}
 
   async createDraft(
     actor: Actor,
@@ -218,6 +222,8 @@ export class QuestionBankService {
         "UPDATE question_bank_entries SET status='published',published_at=now(),version=version+1,updated_at=now() WHERE id=$1",
         [entryId],
       );
+      if (entry.visibility === "shared")
+        await this.embedding?.enqueue(tx, entryId);
       await tx.query(
         "INSERT INTO audit_events(actor_id,action,details) VALUES($1,'question_bank.entry.publish',$2)",
         [actor.userId, JSON.stringify({ entryId })],
@@ -248,6 +254,7 @@ export class QuestionBankService {
         "UPDATE question_bank_entries SET status='withdrawn',published_at=NULL,withdrawn_reason=$2,version=version+1,updated_at=now() WHERE id=$1",
         [entryId, trimmed],
       );
+      await this.embedding?.remove(tx, entryId);
       await tx.query(
         "INSERT INTO audit_events(actor_id,action,details) VALUES($1,'question_bank.entry.withdraw',$2)",
         [actor.userId, JSON.stringify({ entryId, reason: trimmed })],

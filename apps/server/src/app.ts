@@ -67,6 +67,15 @@ import { registerKnowledgeBase } from "./modules/knowledge-base/routes.js";
 import { QuestionBankService } from "./modules/question-bank/service.js";
 import { SkillService } from "./modules/question-bank/skills.js";
 import { registerQuestionBank } from "./modules/question-bank/routes.js";
+import {
+  QUESTION_EMBEDDING_JOB,
+  QuestionEmbeddingService,
+} from "./modules/question-bank/embedding.js";
+import {
+  QUESTION_BANK_IMPORT_JOB,
+  QuestionBankImportService,
+  questionBankImportHandler,
+} from "./modules/question-bank/imports.js";
 import { knowledgeParseHandler } from "./jobs/knowledge-parse-job.js";
 import { QuestionGenerationService } from "./modules/question-bank/generator.js";
 import { questionGenerationHandler } from "./jobs/question-generation-job.js";
@@ -172,6 +181,12 @@ export function buildApp(deps: AppDependencies) {
       registerUploads(scoped, uploads);
       const jobs = new JobQueue(deps.database!);
       const knowledgeEmbedding = deps.embedding ? new KnowledgeEmbeddingService(deps.database!, deps.embedding) : undefined;
+      const questionEmbedding = new QuestionEmbeddingService(deps.database!, deps.embedding);
+      const questionBankImports = new QuestionBankImportService(
+        deps.database!,
+        jobs,
+        questionEmbedding,
+      );
       registerKnowledgeBase(
         scoped,
         new KnowledgeBaseService(deps.database!, jobs, !!deps.gateway, knowledgeEmbedding),
@@ -180,7 +195,8 @@ export function buildApp(deps: AppDependencies) {
         auth,
         database: deps.database!,
         skills: new SkillService(deps.database!),
-        bank: new QuestionBankService(deps.database!),
+        bank: new QuestionBankService(deps.database!, questionEmbedding),
+        imports: questionBankImports,
       });
       registerCatalog(scoped);
       registerStudentInsights(scoped, {
@@ -299,7 +315,10 @@ export function buildApp(deps: AppDependencies) {
           new Date(),
         ),
       );
-      registerMistakes(scoped, mistakes);
+      registerMistakes(scoped, mistakes, {
+        questionEmbedding,
+        knowledgeEmbedding,
+      });
       const assess = async (
         scope: StudentScope,
         input: unknown,
@@ -406,6 +425,14 @@ export function buildApp(deps: AppDependencies) {
               deps.gateway,
             ),
             [KNOWLEDGE_EMBEDDING_JOB]: (job, signal) => knowledgeEmbedding?.index(job.payload, signal) ?? Promise.resolve({ skipped: true }),
+            [QUESTION_EMBEDDING_JOB]: (job, signal) => questionEmbedding.index(job.payload, signal),
+            [QUESTION_BANK_IMPORT_JOB]: questionBankImportHandler(
+              questionBankImports,
+              uploads,
+              deps.ocr,
+              deps.gateway,
+              questionEmbedding,
+            ),
             "learning.summary": summaryHandler(summaries),
             [PERSONAL_MEMORY_JOB]: memoryEnabled ? personalMemoryHandler(deps.database!) : async () => ({ skipped: true }),
             "learning.assess": assessmentHandler(assessment),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOCX_MIME } from "../../../../../packages/contracts/src/file-limits.js";
 export const uploadInput = z
   .object({
     studentId: z.uuid().optional(),
@@ -8,10 +9,12 @@ export const uploadInput = z
       "student_material",
       "conversation_image",
       "knowledge_source",
+      "question_bank_import",
     ]),
     name: z.string().min(1).max(200),
     contentType: z.enum([
       "application/pdf",
+      DOCX_MIME,
       "image/jpeg",
       "image/png",
       "image/webp",

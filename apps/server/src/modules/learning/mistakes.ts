@@ -13,6 +13,7 @@ import type {
   MistakePage,
 } from "../../../../../packages/contracts/src/mistakes.js";
 import type { AuthService } from "../auth/service.js";
+import { recordMistakeMemory } from "../personal-memory/service.js";
 import {
   decideTransition,
   type MistakeState,
@@ -269,6 +270,23 @@ export class MistakeService {
         [...provenance, r.id],
       );
     }
+    const skillRow = (
+      await tx.query<{ name: string | null; stem: string | null }>(
+        `SELECT s.name, qv.stem
+           FROM question_versions qv
+           LEFT JOIN question_bank_entries e ON e.question_version_id = qv.id
+           LEFT JOIN question_skill_links l ON l.entry_id = e.id AND l.is_primary
+           LEFT JOIN skills s ON s.id = l.skill_id
+          WHERE qv.id = $1 LIMIT 1`,
+        [v.questionVersionId],
+      )
+    ).rows[0];
+    await recordMistakeMemory(
+      tx,
+      scope.studentId,
+      r.id,
+      skillRow?.name ?? skillRow?.stem?.slice(0, 24) ?? "错题巩固",
+    );
     return r.id;
   }
 

@@ -1,4 +1,8 @@
-import { fileTooLarge } from "../../../../../packages/contracts/src/file-limits.js";
+import {
+  DOCX_MIME,
+  QUESTION_BANK_IMPORT_CONTENT_TYPES,
+  fileTooLarge,
+} from "../../../../../packages/contracts/src/file-limits.js";
 import {
   MAX_IMAGE_BYTES,
   MAX_IMAGE_PIXELS,
@@ -32,6 +36,13 @@ export type FileRecord = {
 function matchesMime(type: string, prefix: Buffer) {
   if (type === "application/pdf")
     return prefix.subarray(0, 5).toString() === "%PDF-";
+  if (type === DOCX_MIME)
+    return (
+      prefix[0] === 0x50 &&
+      prefix[1] === 0x4b &&
+      (prefix[2] === 0x03 || prefix[2] === 0x05 || prefix[2] === 0x07) &&
+      (prefix[3] === 0x04 || prefix[3] === 0x06 || prefix[3] === 0x08)
+    );
   if (type === "image/png")
     return prefix
       .subarray(0, 8)
@@ -94,6 +105,16 @@ export class UploadService {
         )
       )
         throw new AppError("VALIDATION", 422, "文件类型不支持");
+    } else if (v.purpose === "question_bank_import") {
+      requireAdmin(actor);
+      if (v.studentId || v.conversationId)
+        throw new AppError("VALIDATION", 422, "题库导入文件不属于学生");
+      if (
+        !QUESTION_BANK_IMPORT_CONTENT_TYPES.includes(
+          v.contentType as (typeof QUESTION_BANK_IMPORT_CONTENT_TYPES)[number],
+        )
+      )
+        throw new AppError("VALIDATION", 422, "题库导入仅支持 .docx、PDF 或图片");
     } else {
       if (!v.studentId) throw new AppError("VALIDATION", 422, "缺少学生信息");
       if (!v.conversationId)

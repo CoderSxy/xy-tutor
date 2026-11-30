@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import type { MistakeRelatedDTO } from "../../../../packages/contracts/src/question-bank.js";
 import { useAuth } from "../lib/auth";
 import { useRemote } from "../lib/useRemote";
 import { api, jsonBody, errorMessage } from "../lib/api";
-import type { MistakeDTO } from "../lib/types";
+import type { MistakeDTO, TaskDTO } from "../lib/types";
 import { originDetailLabels, originLabels, stateLabels } from "../lib/types";
+import { difficultyLabels } from "../features/question-bank/labels";
 import { StatusPanel } from "../components/StatusPanel";
 import { Button } from "../components/ui/button";
 import { Field, Textarea } from "../components/ui/field";
@@ -30,12 +32,17 @@ type Source = {
 export function MistakeDetail() {
   const { id } = useParams();
   const a = useAuth();
+  const navigate = useNavigate();
   const detail = useRemote<MistakeDTO>(
     id ? a.scoped(`/api/mistakes/${id}`) : null,
   );
   const history = useRemote<StateEvent[]>(
     id ? a.scoped(`/api/mistakes/${id}/history`) : null,
   );
+  const related = useRemote<MistakeRelatedDTO>(
+    id ? a.scoped(`/api/mistakes/${id}/related`) : null,
+  );
+  const [startingVariant, setStartingVariant] = useState("");
   const sources = useRemote<Source[]>(
     detail.data
       ? a.scoped(
@@ -77,6 +84,25 @@ export function MistakeDetail() {
       history.reload();
     } catch (e) {
       setError(errorMessage(e));
+    }
+  };
+  const startVariant = async (questionVersionId: string) => {
+    setStartingVariant(questionVersionId);
+    setError("");
+    try {
+      const task = await api<TaskDTO>(a.scoped("/api/tasks"), {
+        method: "POST",
+        ...jsonBody({ kind: "knowledge_consolidation" }),
+      });
+      await api(a.scoped(`/api/tasks/${task.id}/attach-questions`), {
+        method: "POST",
+        ...jsonBody({ questionVersionIds: [questionVersionId] }),
+      });
+      navigate(`/study/${task.id}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setStartingVariant("");
     }
   };
   if (detail.loading)
@@ -162,6 +188,57 @@ export function MistakeDetail() {
           ))}
         </div>
       </section>
+      {related.data &&
+        (related.data.knowledge.length > 0 ||
+          related.data.questions.length > 0) && (
+          <section className="panel section-spacer">
+            <h2>关联知识点与同类变式巩固</h2>
+            {related.data.knowledge.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <h3>相关知识点</h3>
+                <div className="list-stack">
+                  {related.data.knowledge.map((item) => (
+                    <div className="list-row" key={item.id}>
+                      <div className="grow">
+                        <strong>{item.title}</strong>
+                        <p>{item.summary}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {related.data.questions.length > 0 && (
+              <div>
+                <h3>推荐同类变式题</h3>
+                <div className="list-stack">
+                  {related.data.questions.map((q) => (
+                    <div className="list-row" key={q.entryId}>
+                      <div className="grow">
+                        <div className="row-actions" style={{ marginBottom: 6 }}>
+                          <span className="badge">{q.skillName}</span>
+                          <span className="badge badge-muted">
+                            {difficultyLabels[q.difficultyBand]}
+                          </span>
+                        </div>
+                        <Markdown>{q.stem}</Markdown>
+                      </div>
+                      <Button
+                        variant="outline"
+                        disabled={!!startingVariant}
+                        onClick={() => void startVariant(q.questionVersionId)}
+                      >
+                        {startingVariant === q.questionVersionId
+                          ? "正在准备…"
+                          : "练这道同类题"}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
       <section className="panel section-spacer">
         <h2>状态与证据</h2>
         {history.data?.length ? (

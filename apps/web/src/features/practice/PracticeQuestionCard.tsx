@@ -48,14 +48,16 @@ export function PracticeQuestionCard({
     <article className="practice-card">
       <header className="practice-card-head">
         <h2>第 {item.position + 1} 题</h2>
-        <span className="badge">{typeLabel[item.questionType]}</span>
-        <span className="badge">
-          {progressLabel[item.progress.grading] ||
-            progressLabel[item.progress.submission]}
-        </span>
-        {priorExposure && (
-          <span className="badge badge-muted">这题之前展示过</span>
-        )}
+        <div className="practice-card-badges">
+          <span className="badge">{typeLabel[item.questionType]}</span>
+          <span className="badge">
+            {progressLabel[item.progress.grading] ||
+              progressLabel[item.progress.submission]}
+          </span>
+          {priorExposure && (
+            <span className="badge badge-muted">这题之前展示过</span>
+          )}
+        </div>
       </header>
       {item.stem ? <Markdown>{item.stem}</Markdown> : <p>题目准备中…</p>}
       {presentation?.kind === "choice" && (
@@ -91,7 +93,9 @@ export function PracticeQuestionCard({
                     })
                   }
                 />
-                <span>{option.label}</span>
+                <div className="practice-choice-label">
+                  <Markdown>{option.label}</Markdown>
+                </div>
               </label>
             );
           })}
@@ -151,9 +155,11 @@ export function PracticeQuestionCard({
         </Field>
       )}
       {onSubmit && item.progress.submission === "unanswered" && (
-        <Button disabled={locked || !answer} onClick={onSubmit}>
-          提交本题
-        </Button>
+        <div className="practice-submit-row">
+          <Button disabled={locked || !answer} onClick={onSubmit}>
+            提交本题
+          </Button>
+        </div>
       )}
     </article>
   );

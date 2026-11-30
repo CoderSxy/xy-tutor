@@ -239,6 +239,13 @@
       "when": 1795881602000,
       "tag": "0033_knowledge_embeddings",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796025600000,
+      "tag": "0034_question_bank_imports_and_embeddings",
+      "breakpoints": true
     }
   ]
 }

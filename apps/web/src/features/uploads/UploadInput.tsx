@@ -1,4 +1,8 @@
-import { fileTooLarge } from "../../../../../packages/contracts/src/file-limits.js";
+import {
+  DOCX_MIME,
+  QUESTION_BANK_IMPORT_CONTENT_TYPES,
+  fileTooLarge,
+} from "../../../../../packages/contracts/src/file-limits.js";
 import { useState, useRef, useEffect } from "react";
 import { Upload, RotateCw, FileText, Camera } from "lucide-react";
 import { useAuth } from "../../lib/auth";
@@ -35,13 +39,32 @@ function knowledgeFile(file: File): File | null {
   return file.type === type ? file : new File([file], file.name, { type });
 }
 
+// 浏览器对 .docx 常给出空 MIME 或 octet-stream；按扩展名归一化。
+function questionBankFile(file: File): File | null {
+  const name = file.name.toLowerCase();
+  const type =
+    file.type === DOCX_MIME || name.endsWith(".docx")
+      ? DOCX_MIME
+      : file.type === "application/pdf" || name.endsWith(".pdf")
+        ? "application/pdf"
+        : ["image/png", "image/jpeg", "image/webp"].includes(file.type)
+          ? file.type
+          : null;
+  if (!type) return null;
+  return file.type === type ? file : new File([file], file.name, { type });
+}
+
 export function UploadInput({
   purpose,
   imagesOnly = false,
   onUploaded,
 }: {
   imagesOnly?: boolean;
-  purpose: "textbook" | "student_material" | "knowledge_source";
+  purpose:
+    | "textbook"
+    | "student_material"
+    | "knowledge_source"
+    | "question_bank_import";
   onUploaded: (id: string, name?: string) => Promise<void>;
 }) {
   const a = useAuth();
@@ -62,16 +85,25 @@ export function UploadInput({
   const choose = (raw?: File) => {
     if (!raw) return;
     setError("");
-    const f = purpose === "knowledge_source" ? knowledgeFile(raw) : raw;
-    const allowed =
+    const f =
+      purpose === "knowledge_source"
+        ? knowledgeFile(raw)
+        : purpose === "question_bank_import"
+          ? questionBankFile(raw)
+          : raw;
+    const allowed: readonly string[] =
       purpose === "knowledge_source"
         ? KNOWLEDGE_TYPES
-        : ["application/pdf", "image/png", "image/jpeg", "image/webp"];
+        : purpose === "question_bank_import"
+          ? QUESTION_BANK_IMPORT_CONTENT_TYPES
+          : ["application/pdf", "image/png", "image/jpeg", "image/webp"];
     if (!f || !allowed.includes(f.type) || (imagesOnly && !f.type.startsWith("image/"))) {
       setError(
         purpose === "knowledge_source"
           ? "请选择 TXT、Markdown、PDF、JPG、PNG 或 WebP 文件"
-          : "请选择 PDF、JPG、PNG 或 WebP 文件",
+          : purpose === "question_bank_import"
+            ? "请选择 Word (.docx)、PDF、JPG、PNG 或 WebP 文件（旧版 .doc 请先另存为 .docx 或 PDF）"
+            : "请选择 PDF、JPG、PNG 或 WebP 文件",
       );
       return;
     }
@@ -84,8 +116,10 @@ export function UploadInput({
         purpose === "textbook"
           ? "教材PDF必须小于50MB"
           : purpose === "knowledge_source"
-            ? "知识点资料需小于10MB，PDF小于30MB"
-            : "文件超过限制：照片10MB，PDF30MB",
+            ? "文本需小于10MB，照片≤20MB，PDF小于30MB"
+            : purpose === "question_bank_import"
+              ? "文件超过限制：Word≤20MB，照片≤20MB，PDF≤30MB"
+              : "文件超过限制：照片≤20MB，PDF≤30MB",
       );
       return;
     }
@@ -100,12 +134,15 @@ export function UploadInput({
     setError("");
     setProgress(0);
     try {
-      const text = file.type === "text/plain" || file.type === "text/markdown";
-      const blob = text ? file : await prepareMaterialImage(file, rotation);
+      const passthrough =
+        file.type === "text/plain" ||
+        file.type === "text/markdown" ||
+        file.type === DOCX_MIME;
+      const blob = passthrough ? file : await prepareMaterialImage(file, rotation);
       const type =
         file.type === "application/pdf"
           ? "application/pdf"
-          : text
+          : passthrough
             ? file.type
             : "image/jpeg";
       const grant = await api<{
@@ -177,7 +214,9 @@ export function UploadInput({
             ? "application/pdf"
             : purpose === "knowledge_source"
               ? ".txt,.md,.markdown,.pdf,image/jpeg,image/png,image/webp"
-              : ".pdf,image/jpeg,image/png,image/webp"
+              : purpose === "question_bank_import"
+                ? ".docx,.pdf,image/jpeg,image/png,image/webp"
+                : ".pdf,image/jpeg,image/png,image/webp"
         }
         onChange={(e) => choose(e.target.files?.[0])}
         aria-label="选择上传文件"
@@ -243,12 +282,16 @@ export function UploadInput({
               ? "上传电子教材 PDF"
               : purpose === "knowledge_source"
                 ? "上传知识点文本或资料"
-                : "上传题目、作业或考试资料"}
+                : purpose === "question_bank_import"
+                  ? "批量上传试卷 / 题库（Word、PDF、图片）"
+                  : "上传题目、作业或考试资料"}
           </h3>
           <p className="muted">
             {purpose === "knowledge_source"
               ? "支持 TXT、Markdown、PDF 与照片，照片会适度压缩后识别。"
-              : "拖放文件到这里，或选择文件。照片会适度压缩，便于识别。"}
+              : purpose === "question_bank_import"
+                ? "支持 .docx、PDF 与试卷照片，自动跨页拆题、配对答案并查重，审核后一键发布。"
+                : "拖放文件到这里，或选择文件。照片会适度压缩，便于识别。"}
           </p>
           <div className="form-actions">
             <Button variant="outline" onClick={() => ref.current?.click()}>
@@ -265,8 +308,10 @@ export function UploadInput({
             {purpose === "textbook"
               ? "教材PDF<50MB、500页；扫描页会按页使用OCR"
               : purpose === "knowledge_source"
-                ? "文本≤10MB，照片≤10MB，PDF<30MB"
-                : "照片≤10MB，PDF≤30MB、100页"}
+                ? "文本≤10MB，照片≤20MB（自动压缩），PDF<30MB"
+                : purpose === "question_bank_import"
+                  ? "Word (.docx) ≤20MB，照片≤20MB（自动压缩），PDF≤30MB"
+                  : "照片≤20MB（自动压缩），PDF≤30MB、100页"}
           </small>
         </>
       )}
