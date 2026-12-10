@@ -24,7 +24,7 @@ describe("configuration", () => {
       groupReferenceEnabled: false,
       practiceSetsEnabled: false,
       mobileStudyEnabled: false,
-      personalMemoryEnabled: false,
+      personalMemoryEnabled: true,
     });
   });
   it("parses explicit boolean flags", () => {

@@ -92,8 +92,12 @@ export class UploadService {
       if (!v.studentId) throw new AppError("VALIDATION", 422, "缺少学生信息");
       if (v.conversationId)
         throw new AppError("VALIDATION", 422, "学生材料不属于会话");
-      if (!v.contentType.startsWith("image/") && v.contentType !== "application/pdf")
-        throw new AppError("VALIDATION", 422, "学生材料须为PDF或图片");
+      if (
+        !v.contentType.startsWith("image/") &&
+        v.contentType !== "application/pdf" &&
+        v.contentType !== DOCX_MIME
+      )
+        throw new AppError("VALIDATION", 422, "学生材料须为 Word (.docx)、PDF 或图片");
       await this.auth.requireStudentAccess(actor, v.studentId);
     } else if (v.purpose === "knowledge_source") {
       requireAdmin(actor);

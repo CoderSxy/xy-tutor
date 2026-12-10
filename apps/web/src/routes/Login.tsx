@@ -42,10 +42,15 @@ export function Login() {
         <p>
           从一个问题开始。提问、练习、回顾，每一步理解都留在这里。
         </p>
+        <p style={{ marginTop: 18 }}>
+          <Link to="/about" className="text-link">
+            了解 XY Tutor 教学理念与核心能力 →
+          </Link>
+        </p>
       </section>
       <main className="auth-form">
         <div>
-          <h1>登录</h1>
+          <h2 className="auth-form-title">登录</h2>
           <p className="muted">学生与教师共用这个入口，登录后回到上次的进度。</p>
           <form className="form-stack" onSubmit={submit}>
             <Field label="账号">
@@ -83,6 +88,10 @@ export function Login() {
             ·{" "}
             <Link to="/reset" className="text-link">
               重设密码
+            </Link>{" "}
+            ·{" "}
+            <Link to="/about" className="text-link">
+              产品介绍
             </Link>
           </p>
           <p className="muted text-small">

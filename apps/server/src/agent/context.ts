@@ -1,4 +1,5 @@
 import { PersonalMemoryService } from "../modules/personal-memory/service.js";
+import { loadEducatorContext } from "../modules/student-insights/educator-profile.js";
 import { AppError } from "../../../../packages/contracts/src/api.js";
 import { SummaryService } from "../modules/learning/summaries.js";
 import { KnowledgeService } from "../modules/learning/knowledge.js";
@@ -148,11 +149,26 @@ export async function buildContext(
       recentDeterminateCount: stats.recentDeterminateCount ?? 0,
     };
   });
-  const memory = options.personalMemory
-    ? await new PersonalMemoryService(db).context(scope).catch(() => undefined)
-    : undefined;
+  const [memory, educatorContext] = await Promise.all([
+    options.personalMemory
+      ? new PersonalMemoryService(db).context(scope).catch(() => undefined)
+      : Promise.resolve(undefined),
+    loadEducatorContext(db, scope.studentId).catch(() => undefined),
+  ]);
+  const resolvedProgress =
+    profile.preferences.currentChapter ||
+    educatorContext?.basicInfo?.当前进度 ||
+    "未知，需要询问";
   const contextFacts = {
     学生: profile,
+    ...(educatorContext?.basicInfo
+      ? { 学生基础档案: educatorContext.basicInfo }
+      : {}),
+    ...(educatorContext?.privateNotes
+      ? {
+          导师私密备注_严禁向学生泄露: educatorContext.privateNotes,
+        }
+      : {}),
     知识点检索说明:
       "按学生问题调用 search_knowledge 检索已发布知识点，只引用工具实际返回的条目 ID、标题和总结；没有命中时说明依据不足。",
     任务: task,
@@ -169,12 +185,12 @@ export async function buildContext(
     })),
     当前学情: knowledge,
     学习画像: learningProfiles,
-    进度: profile.preferences.currentChapter ?? "未知，需要询问",
+    进度: resolvedProgress,
   };
   const withMemory = memory ? JSON.stringify({
     ...contextFacts,
     个人记忆: memory,
-    记忆说明: "记忆仅供个性化参考。学习观察是既往作答事实，不是掌握结论。以学生当前指示和已核验证据为准。",
+    记忆说明: "以上个人记忆包含学生的偏好(profile/preferenceNotes)、高频易错习惯(pitfalls)、擅长与已改善点(strengths)、近30天错因(recentErrorCauses)及技能实证(scenes)。请像熟悉该学生的真人私教一样自然运用（遇同类题顺手提醒易错坑、顺着学生喜欢的节奏拆步、肯定进步），不要生硬提及「根据记忆库」。最终仍以学生当前指示与已核验证据为准。",
   }) : undefined;
   const systemContext = withMemory && Buffer.byteLength(withMemory) <= budgetTokens - 2500
     ? withMemory : JSON.stringify(contextFacts);

@@ -1,6 +1,12 @@
 import { lazy, Suspense } from "react";
 const Renderer = lazy(() => import("./MarkdownRenderer"));
-export function Markdown({ children }: { children: string }) {
+export function Markdown({
+  children,
+  onFigureClick,
+}: {
+  children: string;
+  onFigureClick?: (label: string) => void;
+}) {
   return (
     <Suspense
       fallback={
@@ -9,7 +15,7 @@ export function Markdown({ children }: { children: string }) {
         </div>
       }
     >
-      <Renderer>{children}</Renderer>
+      <Renderer onFigureClick={onFigureClick}>{children}</Renderer>
     </Suspense>
   );
 }

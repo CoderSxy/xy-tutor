@@ -73,6 +73,8 @@ export function useTutorRun(conversationId?: string) {
             if (["failed", "interrupted", "cancelled"].includes(r.status)) {
               setRunId(old);
               setStatus(r.status);
+            } else {
+              void reload();
             }
           }
         })

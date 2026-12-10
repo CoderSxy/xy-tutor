@@ -1,0 +1,17 @@
+{
+  "name": "XY Tutor — AI 数学个性化学伴与错题辅导平台",
+  "short_name": "XY Tutor",
+  "description": "面向 K12 与初中数学的 AI 苏格拉底式个性化学伴，支持启发式分步辅导、图片/PDF/Word 错题识图拆题、错题复习与四维学习记忆。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0ea5e9",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

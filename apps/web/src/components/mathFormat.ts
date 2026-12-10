@@ -40,13 +40,39 @@ function replaceBarePowers(segment: string): string {
   );
 }
 
+function formatProofSteps(segment: string): string {
+  // Ensure each ∵ / ∴ (or $\because / $\therefore) starts cleanly on its own line like code.
+  return segment
+    .replace(/([^\n\s])[ \t]*([∵∴])/g, "$1  \n$2")
+    .replace(/([^\n\s])[ \t]*(\$\s*\\(?:because|therefore)\b)/g, "$1  \n$2");
+}
+
+function linkFigureRefs(segment: string): string {
+  // Preserve existing markdown links while turning figure references like 如图 / 如图① / 如图所示 into clickable chips.
+  const linkParts = segment.split(/(\[[^\]]*\]\([^)]*\))/g);
+  return linkParts
+    .map((chunk, idx) => {
+      if (idx % 2 === 1) return chunk;
+      return chunk.replace(
+        /(如图所示|如图[①②③④⑤⑥⑦⑧⑨⑩\d]*|图[①②③④⑤⑥⑦⑧⑨⑩\d]+)/g,
+        "[$1](#xy-figure)",
+      );
+    })
+    .join("");
+}
+
 /**
  * Normalizes LLM math output so students never see raw `x^2`, `4^2`, or unrendered `\(...\)`.
  * - Preserves fenced and inline code blocks untouched.
  * - Converts `\(...\)` -> `$...$` and `\[...\]` -> `$$...$$` for KaTeX rendering.
  * - Converts bare powers outside `$...$` into readable Unicode superscripts (e.g. `6x²`, `4²`).
+ * - Breaks `∵` and `∴` reasoning steps onto their own lines for readability.
+ * - Optionally turns figure references (`如图`, `如图①`, `如图所示`) into clickable links.
  */
-export function formatFriendlyMath(input: string): string {
+export function formatFriendlyMath(
+  input: string,
+  options?: { linkFigures?: boolean },
+): string {
   if (!input) return input;
   // Split out fenced code blocks and inline code first so code is never altered.
   const codeParts = input.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
@@ -54,13 +80,19 @@ export function formatFriendlyMath(input: string): string {
     .map((part, idx) => {
       if (idx % 2 === 1) return part;
       // Convert standard LaTeX delimiters \(...\) and \[...\] to $...$ / $$...$$
-      const withDollars = part
-        .replace(/\\\[([\s\S]*?)\\\]/g, (_m, body: string) => `$$${body}$$`)
-        .replace(/\\\(([\s\S]*?)\\\)/g, (_m, body: string) => `$${body}$`);
-      // Only convert bare powers outside $...$ and $$...$$ math blocks
+      const withDollars = formatProofSteps(
+        part
+          .replace(/\\\[([\s\S]*?)\\\]/g, (_m, body: string) => `$$${body}$$`)
+          .replace(/\\\(([\s\S]*?)\\\)/g, (_m, body: string) => `$${body}$`),
+      );
+      // Only convert bare powers and figure refs outside $...$ and $$...$$ math blocks
       const mathParts = withDollars.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
       return mathParts
-        .map((seg, sIdx) => (sIdx % 2 === 1 ? seg : replaceBarePowers(seg)))
+        .map((seg, sIdx) => {
+          if (sIdx % 2 === 1) return seg;
+          const powered = replaceBarePowers(seg);
+          return options?.linkFigures ? linkFigureRefs(powered) : powered;
+        })
         .join("");
     })
     .join("");

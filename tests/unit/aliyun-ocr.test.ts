@@ -93,3 +93,21 @@ it("discards a result received after cancellation while keeping the call bounded
   finish({ body: { data: { content: "已取消的结果" } } });
   await expect(result).rejects.toThrow();
 });
+it("prefers multimodal gateway vision OCR when image input is supported", async () => {
+  const complete = vi.fn(async () => ({
+    text: "第1题：计算 $6x^2 - 9x$ 的因式分解",
+    stopReason: "stop" as const,
+  }));
+  const gateway = {
+    runtime: { model: { input: ["text", "image"] } },
+    complete,
+  } as unknown as Parameters<typeof createOcr>[1];
+  const provider = createOcr(keys, gateway);
+  expect(provider).toBeDefined();
+  const out = await provider!.recognize(
+    { bytes: Buffer.from("img"), contentType: "image/jpeg" },
+    new AbortController().signal,
+  );
+  expect(out.text).toContain("6x^2 - 9x");
+  expect(complete).toHaveBeenCalledOnce();
+});

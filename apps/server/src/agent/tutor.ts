@@ -181,52 +181,85 @@ export class TutorExecutor implements RunExecutor {
         },
       });
     };
-    agent.subscribe(async (event) => {
-      if (event.type === "message_start" && event.message.role === "assistant")
-        await this.runs.events.append(runId, {
-          type: "tool_status",
-          data: { name: "language_check", status: "running", hint: LANGUAGE_STATUS_HINT },
-        });
+    let pending = Promise.resolve();
+    let modelError = false;
+    const enqueue = (fn: () => Promise<unknown>) => {
+      pending = pending.then(
+        () => fn().then(() => undefined),
+        () => undefined,
+      );
+    };
+    agent.subscribe((event) => {
+      if (event.type === "message_start" && event.message.role === "assistant") {
+        enqueue(() =>
+          this.runs.events.append(runId, {
+            type: "tool_status",
+            data: {
+              name: "language_check",
+              status: "running",
+              hint: LANGUAGE_STATUS_HINT,
+            },
+          }),
+        );
+      }
       if (
         event.type === "message_update" &&
         event.assistantMessageEvent.type === "text_delta"
       ) {
-        await emit(gate.push(event.assistantMessageEvent.delta).published);
+        const chunks = gate.push(event.assistantMessageEvent.delta).published;
+        if (chunks.length) enqueue(() => emit(chunks));
       }
       if (event.type === "message_end" && event.message.role === "assistant") {
         usage = event.message.usage;
-        if (event.message.stopReason === "error") throw Error("MODEL_ERROR");
+        if (event.message.stopReason === "error") {
+          modelError = true;
+          return;
+        }
+        // Only flush and persist once the assistant is done (not mid-tool-call turn).
+        if (event.message.stopReason === "toolUse") return;
         if (signal.aborted) gate.cancel();
         const done = gate.finish();
-        await emit(done.published);
-        await save(gate.publishedText(), signal.aborted);
+        const finalText = gate.publishedText();
+        enqueue(async () => {
+          await emit(done.published);
+          await save(finalText, signal.aborted);
+        });
       }
       if (event.type === "tool_execution_start") {
-        await this.db.pool.query(
-          "INSERT INTO tool_calls(run_id,tool_call_id,name,args,status) VALUES($1,$2,$3,$4,'running') ON CONFLICT DO NOTHING",
-          [runId, event.toolCallId, event.toolName, JSON.stringify(event.args)],
-        );
-        await this.runs.events.append(runId, {
-          type: "tool_status",
-          data: { name: event.toolName, status: "running" },
+        enqueue(async () => {
+          await this.db.pool.query(
+            "INSERT INTO tool_calls(run_id,tool_call_id,name,args,status) VALUES($1,$2,$3,$4,'running') ON CONFLICT DO NOTHING",
+            [
+              runId,
+              event.toolCallId,
+              event.toolName,
+              JSON.stringify(event.args),
+            ],
+          );
+          await this.runs.events.append(runId, {
+            type: "tool_status",
+            data: { name: event.toolName, status: "running" },
+          });
         });
       }
       if (event.type === "tool_execution_end") {
-        await this.db.pool.query(
-          "UPDATE tool_calls SET result=$1,status=$2 WHERE run_id=$3 AND tool_call_id=$4",
-          [
-            JSON.stringify(event.result.details ?? {}),
-            event.isError ? "failed" : "completed",
-            runId,
-            event.toolCallId,
-          ],
-        );
-        await this.runs.events.append(runId, {
-          type: "tool_status",
-          data: {
-            name: event.toolName,
-            status: event.isError ? "failed" : "completed",
-          },
+        enqueue(async () => {
+          await this.db.pool.query(
+            "UPDATE tool_calls SET result=$1,status=$2 WHERE run_id=$3 AND tool_call_id=$4",
+            [
+              JSON.stringify(event.result.details ?? {}),
+              event.isError ? "failed" : "completed",
+              runId,
+              event.toolCallId,
+            ],
+          );
+          await this.runs.events.append(runId, {
+            type: "tool_status",
+            data: {
+              name: event.toolName,
+              status: event.isError ? "failed" : "completed",
+            },
+          });
         });
       }
     });
@@ -240,7 +273,41 @@ export class TutorExecutor implements RunExecutor {
           timestamp: Date.now(),
         } as AgentMessage);
       else await agent.prompt(run.input_text);
+      await pending;
       signal.throwIfAborted();
+      if (modelError) throw Error("MODEL_ERROR");
+      if (!saved) {
+        const tail = gate.finish();
+        if (tail.published.length) await emit(tail.published);
+        let fallbackText = gate.publishedText();
+        if (!fallbackText.trim()) {
+          const lastAssistant = [...agent.state.messages]
+            .reverse()
+            .find((m) => m.role === "assistant");
+          if (lastAssistant && Array.isArray(lastAssistant.content)) {
+            const raw = lastAssistant.content
+              .filter(
+                (b): b is { type: "text"; text: string } =>
+                  b.type === "text" && typeof b.text === "string",
+              )
+              .map((b) => b.text)
+              .join("");
+            if (raw.trim()) {
+              const g2 = new StudentTextGate();
+              const p1 = g2.push(raw).published;
+              const p2 = g2.finish().published;
+              await emit([...p1, ...p2]);
+              fallbackText = g2.publishedText();
+            }
+          }
+        }
+        if (!fallbackText.trim()) {
+          fallbackText =
+            "刚才老师整理内容时卡了一下，没能发出来。你再发一次，或告诉我你想练哪一章，我马上给你出题！";
+          await emit([fallbackText]);
+        }
+        await save(fallbackText, false);
+      }
       await this.runs.events.append(runId, {
         type: "suggested_actions",
         data: { actions: nextActions },

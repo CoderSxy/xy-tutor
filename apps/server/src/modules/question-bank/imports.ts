@@ -4,10 +4,13 @@ import { AppError } from "../../../../../packages/contracts/src/api.js";
 import type { Actor } from "../../../../../packages/contracts/src/domain.js";
 import { DOCX_MIME } from "../../../../../packages/contracts/src/file-limits.js";
 import {
+  aiReviewIssueSchema,
   difficultyBandSchema,
   questionBankImportCreateSchema,
   questionBankImportItemUpdateSchema,
   questionBankImportPublishSchema,
+  type AiReviewBatchStatus,
+  type AiReviewItemStatus,
   type DifficultyBand,
   type QuestionBankImportDTO,
   type QuestionBankImportItemDTO,
@@ -28,6 +31,7 @@ import type { QuestionEmbeddingService } from "./embedding.js";
 import {
   extractDocxChunks,
   fallbackSplitQuestions,
+  isExamHeaderOnly,
 } from "./docx-parser.js";
 
 export const QUESTION_BANK_IMPORT_JOB = "question_bank.import";
@@ -72,6 +76,8 @@ type ImportRow = {
   default_knowledge_item_id: string | null;
   source_ref: string | null;
   status: QuestionBankImportDTO["status"];
+  ai_review_status: AiReviewBatchStatus;
+  ai_reviewed_count: number;
   total_pages: number;
   processed_pages: number;
   candidate_count: number;
@@ -96,6 +102,10 @@ type ImportItemRow = {
   duplicate_similarity: number | null;
   status: QuestionBankImportItemDTO["status"];
   published_entry_id: string | null;
+  ai_review_status: AiReviewItemStatus;
+  ai_review_summary: string | null;
+  ai_review_issues: unknown;
+  ai_reviewed_at: Date | null;
 };
 
 function toImportDTO(row: ImportRow): QuestionBankImportDTO {
@@ -108,6 +118,8 @@ function toImportDTO(row: ImportRow): QuestionBankImportDTO {
     defaultKnowledgeItemId: row.default_knowledge_item_id,
     sourceRef: row.source_ref,
     status: row.status,
+    aiReviewStatus: row.ai_review_status ?? "none",
+    aiReviewedCount: Number(row.ai_reviewed_count ?? 0),
     totalPages: Number(row.total_pages),
     processedPages: Number(row.processed_pages),
     candidateCount: Number(row.candidate_count),
@@ -119,6 +131,9 @@ function toImportDTO(row: ImportRow): QuestionBankImportDTO {
 }
 
 function toItemDTO(row: ImportItemRow): QuestionBankImportItemDTO {
+  const parsedIssues = z
+    .array(aiReviewIssueSchema)
+    .safeParse(Array.isArray(row.ai_review_issues) ? row.ai_review_issues : []);
   return {
     id: row.id,
     importId: row.import_id,
@@ -137,6 +152,10 @@ function toItemDTO(row: ImportItemRow): QuestionBankImportItemDTO {
         : null,
     status: row.status,
     publishedEntryId: row.published_entry_id,
+    aiReviewStatus: row.ai_review_status ?? "none",
+    aiReviewSummary: row.ai_review_summary ?? null,
+    aiReviewIssues: parsedIssues.success ? parsedIssues.data : [],
+    aiReviewedAt: row.ai_reviewed_at ? row.ai_reviewed_at.toISOString() : null,
   };
 }
 
@@ -564,6 +583,32 @@ export class QuestionBankImportService {
       return { publishedCount, skippedDuplicates };
     });
   }
+
+  async remove(actor: Actor, importId: string): Promise<{ deleted: true }> {
+    requireAdmin(actor);
+    z.uuid().parse(importId);
+    return inTransaction(this.db, async (tx) => {
+      const deleted = await tx.query<{ id: string; status: string }>(
+        "DELETE FROM question_bank_imports WHERE id = $1 RETURNING id, status",
+        [importId],
+      );
+      if (!deleted.rowCount) {
+        throw new AppError("NOT_FOUND", 404, "导入批次不存在");
+      }
+      await tx.query(
+        "DELETE FROM jobs WHERE kind = $1 AND dedupe_key = $2 AND status = 'queued'",
+        [QUESTION_BANK_IMPORT_JOB, `${QUESTION_BANK_IMPORT_JOB}:${importId}`],
+      );
+      await tx.query(
+        "INSERT INTO audit_events(actor_id,action,details) VALUES($1,'question_bank.import.delete',$2)",
+        [
+          actor.userId,
+          JSON.stringify({ importId, previousStatus: deleted.rows[0]!.status }),
+        ],
+      );
+      return { deleted: true };
+    });
+  }
 }
 
 export function questionBankImportHandler(
@@ -664,11 +709,12 @@ export function questionBankImportHandler(
                   systemPrompt: [
                     "你是中小学学科题库录入助手。请将当前页试卷/文档文本拆分为结构化题目列表。",
                     "要求：",
-                    "1. 保留完整题干与数学公式（LaTeX 用 $...$ 或 $$...$$）；如果页面开头延续上一页未完结的题目，将该项标记 continuesPrevious: true。",
-                    "2. 如果当前页包含独立的「参考答案/解析」汇总区，提取到 answerKey: [{number, answer}]，不要把纯答案区当成新题干。",
-                    "3. 每题尽量判断 difficultyBand (easy|medium|challenge) 和 complexityBand (1|2|3)。",
+                    "1. 保留完整题干、选项(A/B/C/D)与数学公式（LaTeX 用 $...$ 或 $$...$$）；如果页面开头延续上一页未完结的题目，将该项标记 continuesPrevious: true。",
+                    "2. 严禁把试卷标题、考试时间/满分说明、大题导语（如「一、选择题（本大题共10小题…）」）、页眉页脚或任何英文思考文字当成题目！",
+                    "3. 如果当前页包含独立的「参考答案/解析」汇总区，提取到 answerKey: [{number, answer}]，不要把纯答案区当成新题干。",
+                    "4. 每题尽量判断 difficultyBand (easy|medium|challenge) 和 complexityBand (1|2|3)。",
                     skillHint
-                      ? `4. 如能匹配以下技能代码之一，填入 suggestedSkillCode：${skillHint}`
+                      ? `5. 如能匹配以下技能代码之一，填入 suggestedSkillCode：${skillHint}`
                       : "",
                     "只输出 JSON 对象：{questions:[{continuesPrevious?,stem,referenceAnswer?,difficultyBand?,complexityBand?,suggestedSkillCode?}],answerKey?:[{number,answer}]}",
                   ]
@@ -689,9 +735,17 @@ export function questionBankImportHandler(
               },
               signal,
             );
-            const cleaned = response.text
+            const rawClean = response.text
               .trim()
-              .replace(/^```(?:json)?\s*|\s*```$/g, "");
+              .replace(/<think>[\s\S]*?<\/think>/gi, "")
+              .replace(/^```(?:json)?\s*/i, "")
+              .replace(/\s*```$/i, "");
+            const jStart = rawClean.indexOf("{");
+            const jEnd = rawClean.lastIndexOf("}");
+            const cleaned =
+              jStart >= 0 && jEnd > jStart
+                ? rawClean.slice(jStart, jEnd + 1)
+                : rawClean;
             parsedPage = llmSplitSchema.parse(JSON.parse(cleaned));
           } catch {
             /* Fallback to deterministic splitter below. */
@@ -703,6 +757,7 @@ export function questionBankImportHandler(
             answerMap.set(ak.number, ak.answer);
           }
           for (const q of parsedPage.questions) {
+            if (!q.continuesPrevious && isExamHeaderOnly(q.stem)) continue;
             if (q.continuesPrevious && drafts.length > 0) {
               const last = drafts[drafts.length - 1]!;
               last.stem = `${last.stem}\n${q.stem}`.slice(0, 4000);

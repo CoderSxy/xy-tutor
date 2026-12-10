@@ -9,6 +9,7 @@ import { limitedSample, percent, sample } from "../../../features/student-insigh
 import { CoverageNote } from "../../../features/student-insights/InsightStatus";
 import { InsightTrend } from "../../../features/student-insights/InsightTrend";
 import { LearningEvaluationPanel } from "../../../features/student-insights/LearningEvaluationPanel";
+import { EducatorProfilePanel } from "../../../features/student-insights/EducatorProfilePanel";
 import { useAuth } from "../../../lib/auth";
 import type { StudentOutletContext } from "./StudentLayout";
 
@@ -245,6 +246,8 @@ export function Overview() {
         {evaluationEnabled && (
           <LearningEvaluationPanel studentId={studentId} filter={filter} />
         )}
+
+        <EducatorProfilePanel studentId={studentId} />
 
         <section className="panel">
           <div className="section-head">

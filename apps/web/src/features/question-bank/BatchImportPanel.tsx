@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import type { KnowledgeItemDTO } from "../../../../../packages/contracts/src/knowledge-base.js";
 import type {
+  AiReviewIssue,
   QuestionBankImportDTO,
   QuestionBankImportItemDTO,
+  QuestionBankImportReviewDTO,
   SkillDTO,
 } from "../../../../../packages/contracts/src/question-bank.js";
 import { errorMessage } from "../../lib/api";
@@ -13,9 +15,14 @@ import { StatusPanel } from "../../components/StatusPanel";
 import { UploadInput } from "../uploads/UploadInput";
 import {
   createQuestionImport,
+  deleteQuestionImport,
+  fetchItemReviews,
   mergeImportItemWithPrevious,
   publishImportBatch,
   retryQuestionImport,
+  triggerBatchAiReview,
+  triggerItemAiRepair,
+  triggerItemAiReview,
   updateImportItem,
   useQuestionImportDetail,
   useQuestionImports,
@@ -28,6 +35,122 @@ const importStatusLabels: Record<QuestionBankImportDTO["status"], string> = {
   published: "已全部发布",
   failed: "解析失败",
 };
+
+const reviewActionLabels: Record<QuestionBankImportReviewDTO["action"], string> = {
+  ai_review: "AI 初审",
+  ai_repair: "AI 修复并重审",
+};
+
+const verdictLabels: Record<QuestionBankImportReviewDTO["verdict"], string> = {
+  pass: "通过",
+  fail: "未通过",
+  needs_human: "需人工核对",
+};
+
+function formatReviewTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleString("zh-CN", {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function AiReviewStatusBadge({
+  item,
+  isOpen,
+  onToggle,
+}: {
+  item: QuestionBankImportItemDTO;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const status = item.aiReviewStatus ?? "none";
+  if (status === "none") return null;
+  if (status === "queued") {
+    return <span className="badge badge-muted">AI 初审中…</span>;
+  }
+  if (status === "pass") {
+    return <span className="badge badge-success">AI 通过</span>;
+  }
+  const issues: AiReviewIssue[] = item.aiReviewIssues ?? [];
+  const label =
+    status === "needs_human"
+      ? `需人工核对${issues.length ? ` · ${issues.length}项` : ""}`
+      : `AI 未通过${issues.length ? ` · ${issues.length}项` : ""}`;
+  const badgeClass =
+    status === "needs_human" ? "badge badge-warning" : "badge badge-danger";
+
+  return (
+    <span className={`ai-review-tip-wrap${isOpen ? " is-open" : ""}`}>
+      <button
+        type="button"
+        className={`${badgeClass} ai-review-tip-trigger`}
+        aria-expanded={isOpen}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        title="悬停或点击查看详细不通过原因"
+      >
+        {label} ⓘ
+      </button>
+      <div className="ai-review-popover" role="tooltip">
+        <div className="ai-review-popover-head">
+          <strong>
+            {status === "needs_human" ? "AI 判定需人工核对" : "AI 初审未通过详情"}
+          </strong>
+          {item.aiReviewSummary && (
+            <p className="muted text-small" style={{ margin: "4px 0 0" }}>
+              {item.aiReviewSummary}
+            </p>
+          )}
+        </div>
+        {issues.length > 0 ? (
+          <ul className="ai-review-issue-list">
+            {issues.map((issue, idx) => (
+              <li key={`${issue.code}-${idx}`} className="ai-review-issue-item">
+                <div className="ai-review-issue-meta">
+                  <span className="badge badge-muted">{issue.category}</span>
+                  <span
+                    className={
+                      issue.severity === "error"
+                        ? "badge badge-danger"
+                        : "badge badge-warning"
+                    }
+                  >
+                    {issue.severity === "error" ? "阻塞" : "提示"}
+                  </span>
+                  <span className="muted text-small">
+                    {issue.autoFixable ? "可 AI 修复" : "需人工核对"}
+                  </span>
+                </div>
+                <p className="ai-review-issue-summary">{issue.summary}</p>
+                {issue.detail && (
+                  <p className="ai-review-issue-detail">{issue.detail}</p>
+                )}
+                {issue.suggestion && (
+                  <p className="ai-review-issue-suggestion">
+                    建议：{issue.suggestion}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted text-small" style={{ margin: "6px 0 0" }}>
+            {item.aiReviewSummary || "未返回具体问题明细。"}
+          </p>
+        )}
+      </div>
+    </span>
+  );
+}
 
 export function BatchImportPanel({
   skills,
@@ -61,18 +184,145 @@ export function BatchImportPanel({
     complexityBand: 1,
   });
   const [busy, setBusy] = useState(false);
+  const [itemBusyId, setItemBusyId] = useState<string>();
+  const [itemBusyAction, setItemBusyAction] = useState<"review" | "repair">();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [itemFilter, setItemFilter] = useState<"all" | "pending" | "duplicate">("all");
+  const [itemFilter, setItemFilter] = useState<
+    "all" | "pending" | "ai_pass" | "ai_fail" | "duplicate"
+  >("all");
+  const [openPopoverId, setOpenPopoverId] = useState<string>();
+  const [openHistoryId, setOpenHistoryId] = useState<string>();
+  const [historyByItem, setHistoryByItem] = useState<
+    Record<string, QuestionBankImportReviewDTO[]>
+  >({});
+  const [historyLoadingId, setHistoryLoadingId] = useState<string>();
 
-  // Poll while any import batch is queued or processing.
+  const loadItemHistory = async (importId: string, itemId: string) => {
+    setHistoryLoadingId(itemId);
+    try {
+      const res = await fetchItemReviews(importId, itemId);
+      setHistoryByItem((prev) => ({ ...prev, [itemId]: res.items }));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setHistoryLoadingId(undefined);
+    }
+  };
+
+  const toggleHistory = (itemId: string) => {
+    if (!activeId) return;
+    if (openHistoryId === itemId) {
+      setOpenHistoryId(undefined);
+      return;
+    }
+    setOpenHistoryId(itemId);
+    void loadItemHistory(activeId, itemId);
+  };
+
+  const handleBatchAiReview = async (batchId: string, label: string) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await triggerBatchAiReview(batchId);
+      setActiveId(batchId);
+      setNotice(
+        `已启动「${label}」AI 初审（共 ${res.total} 道待审核题目），后台将分批使用默认模型审核…`,
+      );
+      imports.reload();
+      if (activeId === batchId) detail.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSingleAiReview = async (itemId: string) => {
+    if (!activeId) return;
+    setItemBusyId(itemId);
+    setItemBusyAction("review");
+    setError("");
+    setNotice("");
+    try {
+      const res = await triggerItemAiReview(activeId, itemId);
+      setNotice(
+        `第 ${res.item.ordinal} 题 AI 重审完成：${verdictLabels[res.review.verdict]}${res.review.summary ? `（${res.review.summary}）` : ""}`,
+      );
+      detail.reload();
+      if (openHistoryId === itemId) {
+        await loadItemHistory(activeId, itemId);
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setItemBusyId(undefined);
+      setItemBusyAction(undefined);
+    }
+  };
+
+  const handleSingleAiRepair = async (itemId: string) => {
+    if (!activeId) return;
+    setItemBusyId(itemId);
+    setItemBusyAction("repair");
+    setError("");
+    setNotice("");
+    try {
+      const res = await triggerItemAiRepair(activeId, itemId);
+      setNotice(
+        res.repaired
+          ? `第 ${res.item.ordinal} 题 AI 修复并重审完成：${verdictLabels[res.review.verdict]}${res.reason ? `（${res.reason}）` : ""}`
+          : `第 ${res.item.ordinal} 题无法自动修复：${res.reason || "需对照原件人工补全"}`,
+      );
+      detail.reload();
+      if (openHistoryId === itemId) {
+        await loadItemHistory(activeId, itemId);
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setItemBusyId(undefined);
+      setItemBusyAction(undefined);
+    }
+  };
+
+  const handleDeleteBatch = async (batchId: string, label: string) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await deleteQuestionImport(batchId);
+      setConfirmDeleteId(undefined);
+      if (activeId === batchId) {
+        setActiveId(undefined);
+        setEditingId(undefined);
+        setSelectedIds([]);
+      }
+      setNotice(`已删除导入批次「${label}」（已发布到题库的题目不受影响）。`);
+      imports.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Poll while any import batch is queued/processing or AI review is running.
   useEffect(() => {
     const running =
       imports.data?.items.some(
-        (b) => b.status === "queued" || b.status === "processing",
+        (b) =>
+          b.status === "queued" ||
+          b.status === "processing" ||
+          b.aiReviewStatus === "queued" ||
+          b.aiReviewStatus === "running",
       ) ||
       detail.data?.import.status === "queued" ||
-      detail.data?.import.status === "processing";
+      detail.data?.import.status === "processing" ||
+      detail.data?.import.aiReviewStatus === "queued" ||
+      detail.data?.import.aiReviewStatus === "running";
     if (!running) return;
     const timer = setTimeout(() => {
       imports.reload();
@@ -81,14 +331,24 @@ export function BatchImportPanel({
     return () => clearTimeout(timer);
   }, [imports.data, detail.data, activeId, imports.reload, detail.reload]);
 
-  // Auto-select non-duplicate pending items when a batch enters review.
+  // Auto-select non-duplicate pending items that are not AI-failed / needs_human.
   useEffect(() => {
     if (!detail.data) return;
     const pending = detail.data.items
-      .filter((i) => i.status === "pending" && !i.duplicateOfEntryId)
+      .filter(
+        (i) =>
+          i.status === "pending" &&
+          !i.duplicateOfEntryId &&
+          i.aiReviewStatus !== "fail" &&
+          i.aiReviewStatus !== "needs_human",
+      )
       .map((i) => i.id);
     setSelectedIds(pending);
-  }, [detail.data?.import.id, detail.data?.items.length]);
+  }, [
+    detail.data?.import.id,
+    detail.data?.items.length,
+    detail.data?.import.aiReviewStatus,
+  ]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -130,14 +390,22 @@ export function BatchImportPanel({
 
   const allItems = detail.data?.items ?? [];
   const pendingItems = allItems.filter((i) => i.status === "pending");
+  const aiPassItems = allItems.filter((i) => i.aiReviewStatus === "pass");
+  const aiFailItems = allItems.filter(
+    (i) => i.aiReviewStatus === "fail" || i.aiReviewStatus === "needs_human",
+  );
   const duplicateItems = allItems.filter((i) => !!i.duplicateOfEntryId);
   const publishedItems = allItems.filter((i) => i.status === "published");
   const visibleItems =
     itemFilter === "pending"
       ? pendingItems
-      : itemFilter === "duplicate"
-        ? duplicateItems
-        : allItems;
+      : itemFilter === "ai_pass"
+        ? aiPassItems
+        : itemFilter === "ai_fail"
+          ? aiFailItems
+          : itemFilter === "duplicate"
+            ? duplicateItems
+            : allItems;
   const pendingIdSet = new Set(pendingItems.map((i) => i.id));
   const effectiveSelectedIds = selectedIds.filter((id) => pendingIdSet.has(id));
 
@@ -222,9 +490,9 @@ export function BatchImportPanel({
 
       <UploadInput
         purpose="question_bank_import"
+        multiple
         onUploaded={async (fileId, name) => {
           setError("");
-          setNotice("");
           const created = await createQuestionImport({
             fileId,
             ...(defaultSkillId ? { defaultSkillId } : {}),
@@ -234,7 +502,7 @@ export function BatchImportPanel({
               : {}),
           });
           setActiveId(created.id);
-          setNotice("文件已上传，正在后台自动解析拆题…");
+          setNotice(`「${name}」已上传，正在后台自动解析拆题…`);
           imports.reload();
         }}
       />
@@ -253,6 +521,14 @@ export function BatchImportPanel({
                     : ""}
                   拆出 {batch.candidateCount} 题 · 已发布 {batch.publishedCount}{" "}
                   题
+                  {batch.aiReviewStatus === "running" ||
+                  batch.aiReviewStatus === "queued"
+                    ? ` · AI 初审中 ${batch.aiReviewedCount}/${batch.candidateCount}`
+                    : batch.aiReviewStatus === "done"
+                      ? ` · AI 已初审 ${batch.aiReviewedCount} 题`
+                      : batch.aiReviewStatus === "failed"
+                        ? " · AI 初审中断"
+                        : ""}
                 </p>
               </div>
               <div className="row-actions">
@@ -276,6 +552,29 @@ export function BatchImportPanel({
                     重试解析
                   </Button>
                 )}
+                {batch.status === "review" && batch.candidateCount > 0 && (
+                  <Button
+                    variant="outline"
+                    disabled={
+                      busy ||
+                      batch.aiReviewStatus === "queued" ||
+                      batch.aiReviewStatus === "running"
+                    }
+                    onClick={() =>
+                      void handleBatchAiReview(
+                        batch.id,
+                        batch.sourceRef || batch.fileName,
+                      )
+                    }
+                  >
+                    {batch.aiReviewStatus === "queued" ||
+                    batch.aiReviewStatus === "running"
+                      ? `AI 初审中 (${batch.aiReviewedCount}/${batch.candidateCount})`
+                      : batch.aiReviewStatus === "done"
+                        ? "重新 AI 初审"
+                        : "AI 初审"}
+                  </Button>
+                )}
                 <Button
                   variant={activeId === batch.id ? "primary" : "outline"}
                   onClick={() =>
@@ -284,6 +583,37 @@ export function BatchImportPanel({
                 >
                   {activeId === batch.id ? "收起审核" : "审核题目"}
                 </Button>
+                {confirmDeleteId === batch.id ? (
+                  <>
+                    <Button
+                      variant="danger"
+                      disabled={busy}
+                      onClick={() =>
+                        void handleDeleteBatch(
+                          batch.id,
+                          batch.sourceRef || batch.fileName,
+                        )
+                      }
+                    >
+                      确认删除
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteId(undefined)}
+                    >
+                      取消
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setConfirmDeleteId(batch.id)}
+                  >
+                    删除导入
+                  </Button>
+                )}
               </div>
             </div>
           ))}
@@ -302,32 +632,88 @@ export function BatchImportPanel({
                 {pendingItems.length} 题
               </p>
             </div>
-            {pendingItems.length > 0 && (
-              <div className="row-actions">
+            <div className="row-actions">
+              {pendingItems.length > 0 && (
+                <>
+                  <Button
+                    variant="outline"
+                    disabled={
+                      busy ||
+                      detail.data.import.aiReviewStatus === "queued" ||
+                      detail.data.import.aiReviewStatus === "running"
+                    }
+                    onClick={() =>
+                      void handleBatchAiReview(
+                        detail.data!.import.id,
+                        detail.data!.import.sourceRef ||
+                          detail.data!.import.fileName,
+                      )
+                    }
+                  >
+                    {detail.data.import.aiReviewStatus === "queued" ||
+                    detail.data.import.aiReviewStatus === "running"
+                      ? `AI 初审中 (${detail.data.import.aiReviewedCount}/${pendingItems.length})`
+                      : detail.data.import.aiReviewStatus === "done"
+                        ? "重新 AI 初审"
+                        : "AI 初审"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      setSelectedIds(
+                        effectiveSelectedIds.length === pendingItems.length
+                          ? []
+                          : pendingItems.map((i) => i.id),
+                      )
+                    }
+                  >
+                    {effectiveSelectedIds.length === pendingItems.length
+                      ? "取消全选"
+                      : "全选待发布"}
+                  </Button>
+                  <Button
+                    disabled={busy || !effectiveSelectedIds.length}
+                    onClick={() => void publishSelected()}
+                  >
+                    {busy
+                      ? "正在发布…"
+                      : `一键批量发布（${effectiveSelectedIds.length} 题）`}
+                  </Button>
+                </>
+              )}
+              {confirmDeleteId === detail.data.import.id ? (
+                <>
+                  <Button
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() =>
+                      void handleDeleteBatch(
+                        detail.data!.import.id,
+                        detail.data!.import.sourceRef ||
+                          detail.data!.import.fileName,
+                      )
+                    }
+                  >
+                    确认删除导入
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setConfirmDeleteId(undefined)}
+                  >
+                    取消
+                  </Button>
+                </>
+              ) : (
                 <Button
-                  variant="outline"
-                  onClick={() =>
-                    setSelectedIds(
-                      effectiveSelectedIds.length === pendingItems.length
-                        ? []
-                        : pendingItems.map((i) => i.id),
-                    )
-                  }
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => setConfirmDeleteId(detail.data!.import.id)}
                 >
-                  {effectiveSelectedIds.length === pendingItems.length
-                    ? "取消全选"
-                    : "全选待发布"}
+                  删除导入
                 </Button>
-                <Button
-                  disabled={busy || !effectiveSelectedIds.length}
-                  onClick={() => void publishSelected()}
-                >
-                  {busy
-                    ? "正在发布…"
-                    : `一键批量发布（${effectiveSelectedIds.length} 题）`}
-                </Button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {detail.data.import.status === "queued" ||
@@ -347,6 +733,14 @@ export function BatchImportPanel({
                   <dt>待审核发布</dt>
                   <dd>{pendingItems.length}</dd>
                 </div>
+                <div className="import-summary-tile is-success">
+                  <dt>AI 初审通过</dt>
+                  <dd>{aiPassItems.length}</dd>
+                </div>
+                <div className="import-summary-tile is-warning">
+                  <dt>AI 未通过/核对</dt>
+                  <dd>{aiFailItems.length}</dd>
+                </div>
                 <div className="import-summary-tile is-warning">
                   <dt>疑似重复</dt>
                   <dd>{duplicateItems.length}</dd>
@@ -361,6 +755,8 @@ export function BatchImportPanel({
                   [
                     ["all", `全部 ${allItems.length}`],
                     ["pending", `待审核 ${pendingItems.length}`],
+                    ["ai_pass", `AI 通过 ${aiPassItems.length}`],
+                    ["ai_fail", `AI 未通过 ${aiFailItems.length}`],
                     ["duplicate", `疑似重复 ${duplicateItems.length}`],
                   ] as const
                 ).map(([value, label]) => (
@@ -379,6 +775,12 @@ export function BatchImportPanel({
                 {visibleItems.map((item, idx) => {
                 const isEditing = editingId === item.id;
                 const isPending = item.status === "pending";
+                const isItemBusy = itemBusyId === item.id;
+                const isAiFailed =
+                  item.aiReviewStatus === "fail" ||
+                  item.aiReviewStatus === "needs_human";
+                const isHistoryOpen = openHistoryId === item.id;
+                const itemReviews = historyByItem[item.id];
                 return (
                   <article className="recognition-question" key={item.id}>
                     <div className="section-head">
@@ -414,20 +816,91 @@ export function BatchImportPanel({
                               ? "已跳过"
                               : "待审核"}
                         </span>
+                        <AiReviewStatusBadge
+                          item={item}
+                          isOpen={openPopoverId === item.id}
+                          onToggle={() =>
+                            setOpenPopoverId(
+                              openPopoverId === item.id ? undefined : item.id,
+                            )
+                          }
+                        />
                       </div>
-                      {item.status !== "published" && (
-                        <div className="row-actions">
-                          {idx > 0 && isPending && (
+                      <div className="row-actions">
+                        {item.status !== "published" && isAiFailed && (
+                          <Button
+                            variant="primary"
+                            disabled={busy || isItemBusy}
+                            onClick={() => void handleSingleAiRepair(item.id)}
+                          >
+                            {isItemBusy && itemBusyAction === "repair"
+                              ? "AI 修复中…"
+                              : "AI 修复"}
+                          </Button>
+                        )}
+                        {item.status !== "published" && (
+                          <Button
+                            variant="outline"
+                            disabled={busy || isItemBusy}
+                            onClick={() => void handleSingleAiReview(item.id)}
+                          >
+                            {isItemBusy && itemBusyAction === "review"
+                              ? "AI 审核中…"
+                              : item.aiReviewStatus === "none"
+                                ? "AI 初审"
+                                : "AI 重审"}
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => toggleHistory(item.id)}
+                        >
+                          {isHistoryOpen ? "收起审核记录" : "审核记录"}
+                        </Button>
+                        {item.status !== "published" && (
+                          <>
+                            {idx > 0 && isPending && (
+                              <Button
+                                variant="ghost"
+                                disabled={busy || isItemBusy}
+                                onClick={async () => {
+                                  setBusy(true);
+                                  try {
+                                    await mergeImportItemWithPrevious(
+                                      activeId,
+                                      item.id,
+                                    );
+                                    detail.reload();
+                                  } catch (e) {
+                                    setError(errorMessage(e));
+                                  } finally {
+                                    setBusy(false);
+                                  }
+                                }}
+                              >
+                                合并到上一题
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              onClick={() =>
+                                isEditing
+                                  ? setEditingId(undefined)
+                                  : startEdit(item)
+                              }
+                            >
+                              {isEditing ? "取消编辑" : "编辑"}
+                            </Button>
                             <Button
                               variant="ghost"
-                              disabled={busy}
+                              disabled={busy || isItemBusy}
                               onClick={async () => {
                                 setBusy(true);
                                 try {
-                                  await mergeImportItemWithPrevious(
-                                    activeId,
-                                    item.id,
-                                  );
+                                  await updateImportItem(activeId, item.id, {
+                                    status: isPending ? "skipped" : "pending",
+                                  });
                                   detail.reload();
                                 } catch (e) {
                                   setError(errorMessage(e));
@@ -436,52 +909,53 @@ export function BatchImportPanel({
                                 }
                               }}
                             >
-                              合并到上一题
+                              {isPending ? "跳过" : "恢复待审核"}
                             </Button>
-                          )}
-                          <Button
-                            variant="outline"
-                            onClick={() =>
-                              isEditing
-                                ? setEditingId(undefined)
-                                : startEdit(item)
-                            }
-                          >
-                            {isEditing ? "取消编辑" : "编辑"}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            disabled={busy}
-                            onClick={async () => {
-                              setBusy(true);
-                              try {
-                                await updateImportItem(activeId, item.id, {
-                                  status: isPending ? "skipped" : "pending",
-                                });
-                                detail.reload();
-                              } catch (e) {
-                                setError(errorMessage(e));
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          >
-                            {isPending ? "跳过" : "恢复待审核"}
-                          </Button>
-                        </div>
-                      )}
+                          </>
+                        )}
+                      </div>
                     </div>
+
+                    {isAiFailed && (
+                      <div
+                        className={`ai-review-inline-alert${item.aiReviewStatus === "needs_human" ? " is-warning" : " is-danger"}`}
+                      >
+                        <span>
+                          <strong>
+                            {item.aiReviewStatus === "needs_human"
+                              ? "需人工核对："
+                              : "AI 初审未通过："}
+                          </strong>
+                          {item.aiReviewSummary ||
+                            item.aiReviewIssues?.[0]?.summary ||
+                            "请悬停或点击上方标签查看详细问题"}
+                        </span>
+                        <span className="muted text-small">
+                          悬停/点击状态徽章查看明细
+                        </span>
+                      </div>
+                    )}
 
                     {isEditing ? (
                       <div className="form-stack">
-                        <Field label="题干">
+                        <Field
+                          label="题干"
+                          hint="数学公式用 $...$ 包裹（如 $\frac{1}{x^2}$），下方实时预览渲染效果"
+                        >
                           <Textarea
+                            rows={5}
                             value={editDraft.stem}
                             onChange={(e) =>
                               setEditDraft({ ...editDraft, stem: e.target.value })
                             }
                           />
                         </Field>
+                        {editDraft.stem.trim() && (
+                          <div className="import-card-answer">
+                            <span className="muted text-small">公式实时预览：</span>
+                            <Markdown>{editDraft.stem}</Markdown>
+                          </div>
+                        )}
                         <Field label="参考答案">
                           <Textarea
                             value={editDraft.referenceAnswer}
@@ -558,6 +1032,125 @@ export function BatchImportPanel({
                           {skills.find((s) => s.id === item.skillId)?.name ??
                             "未指定（将使用默认技能）"}
                         </p>
+                      </div>
+                    )}
+
+                    {isHistoryOpen && (
+                      <div className="ai-review-history">
+                        <div className="ai-review-history-head">
+                          <strong>审核与修复记录</strong>
+                          <Button
+                            variant="ghost"
+                            disabled={historyLoadingId === item.id}
+                            onClick={() =>
+                              activeId && void loadItemHistory(activeId, item.id)
+                            }
+                          >
+                            {historyLoadingId === item.id ? "刷新中…" : "刷新"}
+                          </Button>
+                        </div>
+                        {historyLoadingId === item.id && !itemReviews ? (
+                          <p className="muted text-small">正在加载审核记录…</p>
+                        ) : itemReviews && itemReviews.length > 0 ? (
+                          <ol className="ai-review-timeline">
+                            {itemReviews.map((rec) => (
+                              <li key={rec.id} className="ai-review-timeline-item">
+                                <div className="ai-review-timeline-meta">
+                                  <span className="badge badge-muted">
+                                    {reviewActionLabels[rec.action]}
+                                  </span>
+                                  <span
+                                    className={
+                                      rec.verdict === "pass"
+                                        ? "badge badge-success"
+                                        : rec.verdict === "needs_human"
+                                          ? "badge badge-warning"
+                                          : "badge badge-danger"
+                                    }
+                                  >
+                                    {verdictLabels[rec.verdict]}
+                                  </span>
+                                  {rec.modelId && (
+                                    <span className="muted text-small">
+                                      模型：{rec.modelId}
+                                    </span>
+                                  )}
+                                  <span className="muted text-small">
+                                    {formatReviewTime(rec.createdAt)}
+                                  </span>
+                                </div>
+                                {rec.summary && (
+                                  <p className="ai-review-timeline-summary">
+                                    {rec.summary}
+                                  </p>
+                                )}
+                                {rec.issues.length > 0 && (
+                                  <ul className="ai-review-issue-list">
+                                    {rec.issues.map((iss, i) => (
+                                      <li
+                                        key={`${rec.id}-${iss.code}-${i}`}
+                                        className="ai-review-issue-item"
+                                      >
+                                        <div className="ai-review-issue-meta">
+                                          <span className="badge badge-muted">
+                                            {iss.category}
+                                          </span>
+                                          <span>{iss.summary}</span>
+                                        </div>
+                                        {iss.detail && (
+                                          <p className="ai-review-issue-detail">
+                                            {iss.detail}
+                                          </p>
+                                        )}
+                                        {iss.suggestion && (
+                                          <p className="ai-review-issue-suggestion">
+                                            建议：{iss.suggestion}
+                                          </p>
+                                        )}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                                {(rec.beforeStem || rec.afterStem) && (
+                                  <div className="ai-review-diff-grid">
+                                    <div className="ai-review-diff-box">
+                                      <div className="muted text-small">
+                                        修复前题干
+                                      </div>
+                                      <Markdown>{rec.beforeStem ?? ""}</Markdown>
+                                      {rec.beforeAnswer && (
+                                        <>
+                                          <div className="muted text-small">
+                                            修复前答案
+                                          </div>
+                                          <Markdown>{rec.beforeAnswer}</Markdown>
+                                        </>
+                                      )}
+                                    </div>
+                                    <div className="ai-review-diff-box is-after">
+                                      <div className="muted text-small">
+                                        修复后题干
+                                      </div>
+                                      <Markdown>{rec.afterStem ?? ""}</Markdown>
+                                      {rec.afterAnswer && (
+                                        <>
+                                          <div className="muted text-small">
+                                            修复后答案
+                                          </div>
+                                          <Markdown>{rec.afterAnswer}</Markdown>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p className="muted text-small">
+                            暂无审核记录，点击「AI 初审」后将自动记录每次审核与修复详情。
+                          </p>
+                        )}
                       </div>
                     )}
                   </article>

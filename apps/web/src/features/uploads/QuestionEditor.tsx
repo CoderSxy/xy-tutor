@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Field, Input, Textarea } from "../../components/ui/field";
+import { Markdown } from "../../components/Markdown";
+
 export type EditableQuestion = {
   key: string;
   candidateIds: string[];
@@ -9,6 +12,7 @@ export type EditableQuestion = {
   sources: { pageIndex: number; bbox: number[] }[];
   selected: boolean;
 };
+
 export function QuestionEditor({
   question,
   index,
@@ -22,6 +26,8 @@ export function QuestionEditor({
   onSplit: () => void;
   onView: () => void;
 }) {
+  const [editing, setEditing] = useState(!question.stem.trim());
+
   return (
     <section className="recognition-question">
       <div className="section-head">
@@ -35,37 +41,74 @@ export function QuestionEditor({
           <strong>第 {index + 1} 题</strong>
         </label>
         <div className="row-actions">
-          <Button variant="ghost" onClick={onView}>
+          <Button variant="ghost" size="small" onClick={onView}>
             核对原图
           </Button>
-          <Button variant="ghost" onClick={onSplit}>
-            拆分这题
+          <Button
+            variant="ghost"
+            size="small"
+            onClick={() => setEditing((v) => !v)}
+          >
+            {editing ? "完成编辑" : "编辑"}
+          </Button>
+          <Button variant="ghost" size="small" onClick={onSplit}>
+            拆分
           </Button>
         </div>
       </div>
-      <Field label={`第${index + 1}题题干`}>
-        <Textarea
-          value={question.stem}
-          onChange={(e) => onChange({ stem: e.target.value })}
-        />
-      </Field>
-      <div className="form-grid">
-        <Field
-          label={`第${index + 1}题学生作答（可选）`}
-          hint="只填写照片中学生实际写出的答案"
-        >
-          <Input
-            value={question.studentAnswer ?? ""}
-            onChange={(e) => onChange({ studentAnswer: e.target.value })}
-          />
-        </Field>
-        <Field label={`第${index + 1}题教师批注（可选）`}>
-          <Input
-            value={question.teacherAnnotation ?? ""}
-            onChange={(e) => onChange({ teacherAnnotation: e.target.value })}
-          />
-        </Field>
-      </div>
+
+      {editing ? (
+        <>
+          <Field label={`第${index + 1}题题干`}>
+            <Textarea
+              rows={5}
+              value={question.stem}
+              onChange={(e) => onChange({ stem: e.target.value })}
+            />
+          </Field>
+          <div className="form-grid">
+            <Field
+              label={`第${index + 1}题学生原答（可选）`}
+              hint="非红笔手写：学生原本的做题过程与作答"
+            >
+              <Input
+                value={question.studentAnswer ?? ""}
+                onChange={(e) => onChange({ studentAnswer: e.target.value })}
+              />
+            </Field>
+            <Field
+              label={`第${index + 1}题红笔订正 / 批注（可选）`}
+              hint="红笔字迹：学生重新对的答案或老师批改"
+            >
+              <Input
+                value={question.teacherAnnotation ?? ""}
+                onChange={(e) =>
+                  onChange({ teacherAnnotation: e.target.value })
+                }
+              />
+            </Field>
+          </div>
+        </>
+      ) : (
+        <div className="recognition-preview">
+          <div className="recognition-preview-stem">
+            <Markdown onFigureClick={() => onView()}>{question.stem}</Markdown>
+          </div>
+          {question.studentAnswer && (
+            <div className="import-card-answer">
+              <span className="muted text-small">学生原答：</span>
+              <Markdown>{question.studentAnswer}</Markdown>
+            </div>
+          )}
+          {question.teacherAnnotation && (
+            <div className="import-card-answer">
+              <span className="muted text-small">红笔订正 / 批注：</span>
+              <Markdown>{question.teacherAnnotation}</Markdown>
+            </div>
+          )}
+        </div>
+      )}
+
       <small className="muted">
         来源：
         {[

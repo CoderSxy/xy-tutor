@@ -98,4 +98,21 @@ describe("StudentTextGate", () => {
     expect(result.published).toEqual(["正在整理反馈"]);
     expect(gate.publishedText()).toBe("");
   });
+
+  it("keeps streamed math-diagram fenced JSON blocks intact without stripping English keys", () => {
+    const gate = new StudentTextGate();
+    const full = [
+      "如图，直线 $AB \\parallel CD$。\n",
+      "```math-diagram\n",
+      '{"title":"平行线","points":[{"x":-1.94,"y":-0.94,"label":"A"}],"segments":[{"from":[-2,0],"to":[2,0],"style":"solid"}]}\n',
+      "```\n",
+      "点「如图」可以放大看。",
+    ].join("");
+    for (const chunk of full.match(/.{1,7}/gs) ?? []) {
+      gate.push(chunk);
+    }
+    const done = gate.finish();
+    expect(done.status).toBe("accepted");
+    expect(done.text).toBe(full);
+  });
 });

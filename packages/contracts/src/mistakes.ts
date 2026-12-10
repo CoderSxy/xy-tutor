@@ -47,6 +47,9 @@ export const mistakeSchema = z
     originConversationId: z.uuid().nullable(),
     originMessageVersionId: z.uuid().nullable(),
     originQuestionVersionId: z.uuid().nullable(),
+    sourceFileId: z.uuid().nullable().optional(),
+    sourcePageIndex: z.number().int().nonnegative().nullable().optional(),
+    sourceBbox: z.array(z.number()).length(4).nullable().optional(),
   })
   .strict();
 export type MistakeDTO = z.infer<typeof mistakeSchema>;

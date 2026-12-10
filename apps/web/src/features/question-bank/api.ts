@@ -3,6 +3,7 @@ import type {
   QuestionBankEntrySummaryDTO,
   QuestionBankImportDTO,
   QuestionBankImportItemDTO,
+  QuestionBankImportReviewDTO,
   QuestionTemplateDTO,
   SkillDTO,
 } from "../../../../../packages/contracts/src/question-bank.js";
@@ -153,5 +154,45 @@ export function retryQuestionImport(importId: string) {
   return api<QuestionBankImportDTO>(
     `/api/admin/question-bank/imports/${importId}/retry`,
     { method: "POST" },
+  );
+}
+
+export function deleteQuestionImport(importId: string) {
+  return api<{ deleted: true }>(
+    `/api/admin/question-bank/imports/${importId}`,
+    { method: "DELETE" },
+  );
+}
+
+export function triggerBatchAiReview(importId: string) {
+  return api<{ queued: true; total: number }>(
+    `/api/admin/question-bank/imports/${importId}/ai-review`,
+    { method: "POST" },
+  );
+}
+
+export function triggerItemAiReview(importId: string, itemId: string) {
+  return api<{
+    item: QuestionBankImportItemDTO;
+    review: QuestionBankImportReviewDTO;
+  }>(`/api/admin/question-bank/imports/${importId}/items/${itemId}/ai-review`, {
+    method: "POST",
+  });
+}
+
+export function triggerItemAiRepair(importId: string, itemId: string) {
+  return api<{
+    item: QuestionBankImportItemDTO;
+    repaired: boolean;
+    reason: string;
+    review: QuestionBankImportReviewDTO;
+  }>(`/api/admin/question-bank/imports/${importId}/items/${itemId}/ai-repair`, {
+    method: "POST",
+  });
+}
+
+export function fetchItemReviews(importId: string, itemId: string) {
+  return api<{ items: QuestionBankImportReviewDTO[] }>(
+    `/api/admin/question-bank/imports/${importId}/items/${itemId}/reviews`,
   );
 }

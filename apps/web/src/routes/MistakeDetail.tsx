@@ -154,7 +154,22 @@ export function MistakeDetail() {
             </div>
           </>
         ) : (
-          <Markdown>{detail.data.stem}</Markdown>
+          <Markdown
+            onFigureClick={
+              sources.data?.[0]
+                ? () => setSource(sources.data![0])
+                : detail.data.sourceFileId
+                  ? () =>
+                      setSource({
+                        fileId: detail.data!.sourceFileId!,
+                        pageIndex: detail.data!.sourcePageIndex ?? 0,
+                        bbox: detail.data!.sourceBbox ?? [0, 0, 1, 1],
+                      })
+                  : undefined
+            }
+          >
+            {detail.data.stem}
+          </Markdown>
         )}
         <dl className="insight-mini-stats">
           <div>

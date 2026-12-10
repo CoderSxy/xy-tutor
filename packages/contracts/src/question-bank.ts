@@ -247,6 +247,51 @@ export const questionBankImportPublishSchema = z
   })
   .strict();
 
+export const aiReviewIssueSchema = z.object({
+  code: z.string().trim().min(1).max(48),
+  category: z.string().trim().min(1).max(32),
+  severity: z.enum(["error", "warning"]).default("error"),
+  summary: z.string().trim().min(1).max(120),
+  detail: z.string().trim().max(400).default(""),
+  suggestion: z.string().trim().max(240).default(""),
+  autoFixable: z.boolean().default(true),
+});
+export type AiReviewIssue = z.infer<typeof aiReviewIssueSchema>;
+
+export const aiReviewBatchStatusSchema = z.enum([
+  "none",
+  "queued",
+  "running",
+  "done",
+  "failed",
+]);
+export type AiReviewBatchStatus = z.infer<typeof aiReviewBatchStatusSchema>;
+
+export const aiReviewItemStatusSchema = z.enum([
+  "none",
+  "queued",
+  "pass",
+  "fail",
+  "needs_human",
+]);
+export type AiReviewItemStatus = z.infer<typeof aiReviewItemStatusSchema>;
+
+export type QuestionBankImportReviewDTO = {
+  id: string;
+  importId: string;
+  itemId: string;
+  action: "ai_review" | "ai_repair";
+  verdict: "pass" | "fail" | "needs_human";
+  summary: string;
+  issues: AiReviewIssue[];
+  beforeStem: string | null;
+  afterStem: string | null;
+  beforeAnswer: string | null;
+  afterAnswer: string | null;
+  modelId: string | null;
+  createdAt: string;
+};
+
 export type QuestionBankImportDTO = {
   id: string;
   fileId: string;
@@ -256,6 +301,8 @@ export type QuestionBankImportDTO = {
   defaultKnowledgeItemId: string | null;
   sourceRef: string | null;
   status: (typeof questionBankImportStatusSchema.options)[number];
+  aiReviewStatus: AiReviewBatchStatus;
+  aiReviewedCount: number;
   totalPages: number;
   processedPages: number;
   candidateCount: number;
@@ -280,6 +327,10 @@ export type QuestionBankImportItemDTO = {
   duplicateSimilarity: number | null;
   status: (typeof questionBankImportItemStatusSchema.options)[number];
   publishedEntryId: string | null;
+  aiReviewStatus: AiReviewItemStatus;
+  aiReviewSummary: string | null;
+  aiReviewIssues: AiReviewIssue[];
+  aiReviewedAt: string | null;
 };
 
 export type RelatedQuestionHit = {

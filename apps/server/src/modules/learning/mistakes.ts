@@ -73,16 +73,32 @@ const MISTAKE_SELECT = `SELECT m.id,
   m.origin_task_id AS "originTaskId",
   m.origin_conversation_id AS "originConversationId",
   m.origin_message_version_id AS "originMessageVersionId",
-  m.origin_question_version_id AS "originQuestionVersionId"
+  m.origin_question_version_id AS "originQuestionVersionId",
+  src.file_id AS "sourceFileId",
+  src.page_index AS "sourcePageIndex",
+  src.bbox AS "sourceBbox"
 FROM student_mistakes m
 JOIN LATERAL(
   SELECT id,stem FROM question_versions WHERE question_id=m.question_id ORDER BY version_no DESC LIMIT 1
-) v ON true`;
+) v ON true
+LEFT JOIN LATERAL(
+  SELECT mat.file_id, p.page_index, s.bbox
+  FROM question_sources s
+  JOIN material_pages p ON p.id=s.page_id
+  JOIN materials mat ON mat.id=p.material_id
+  WHERE s.question_version_id=v.id AND mat.student_id=m.student_id
+  LIMIT 1
+) src ON true`;
 
 function toDto(row: Record<string, unknown>): MistakeDTO {
   return {
     ...(row as Omit<MistakeDTO, "dueAt">),
     dueAt: row.dueAt ? (row.dueAt as Date).toISOString() : null,
+    sourceFileId: (row.sourceFileId as string | null | undefined) ?? null,
+    sourcePageIndex: (row.sourcePageIndex as number | null | undefined) ?? null,
+    sourceBbox: Array.isArray(row.sourceBbox)
+      ? (row.sourceBbox as number[])
+      : null,
   };
 }
 

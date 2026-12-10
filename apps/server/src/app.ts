@@ -76,6 +76,11 @@ import {
   QuestionBankImportService,
   questionBankImportHandler,
 } from "./modules/question-bank/imports.js";
+import {
+  QUESTION_BANK_AI_REVIEW_JOB,
+  QuestionBankAiReviewService,
+  questionBankAiReviewHandler,
+} from "./modules/question-bank/ai-review.js";
 import { knowledgeParseHandler } from "./jobs/knowledge-parse-job.js";
 import { QuestionGenerationService } from "./modules/question-bank/generator.js";
 import { questionGenerationHandler } from "./jobs/question-generation-job.js";
@@ -187,6 +192,10 @@ export function buildApp(deps: AppDependencies) {
         jobs,
         questionEmbedding,
       );
+      const questionBankAiReview = new QuestionBankAiReviewService(
+        deps.database!,
+        deps.gateway,
+      );
       registerKnowledgeBase(
         scoped,
         new KnowledgeBaseService(deps.database!, jobs, !!deps.gateway, knowledgeEmbedding),
@@ -197,6 +206,7 @@ export function buildApp(deps: AppDependencies) {
         skills: new SkillService(deps.database!),
         bank: new QuestionBankService(deps.database!, questionEmbedding),
         imports: questionBankImports,
+        aiReview: questionBankAiReview,
       });
       registerCatalog(scoped);
       registerStudentInsights(scoped, {
@@ -433,8 +443,11 @@ export function buildApp(deps: AppDependencies) {
               deps.gateway,
               questionEmbedding,
             ),
+            [QUESTION_BANK_AI_REVIEW_JOB]: questionBankAiReviewHandler(
+              questionBankAiReview,
+            ),
             "learning.summary": summaryHandler(summaries),
-            [PERSONAL_MEMORY_JOB]: memoryEnabled ? personalMemoryHandler(deps.database!) : async () => ({ skipped: true }),
+            [PERSONAL_MEMORY_JOB]: memoryEnabled ? personalMemoryHandler(deps.database!, deps.gateway) : async () => ({ skipped: true }),
             "learning.assess": assessmentHandler(assessment),
             "learning.mistake-sync": mistakeSyncHandler(mistakes),
             "learning.practice-set": practiceSetHandler(practiceSets),

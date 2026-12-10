@@ -13,16 +13,32 @@ import { api, errorMessage, jsonBody } from "../../lib/api";
 import { useRemote } from "../../lib/useRemote";
 
 const empty: MemoryProfile = { goal: "", preference: null };
-const labels = {
+const labels: Record<MemoryItem["kind"], string> = {
   preference: "讲解偏好",
   goal: "学习目标",
+  pitfall: "常见易错点",
+  strength: "擅长与进步",
   observation: "作答记录",
 };
 
 function memoryText(item: MemoryItem) {
-  return item.kind === "observation"
-    ? `${item.content.skill} · 核验正确 ${item.content.correct} 次，错误 ${item.content.incorrect} 次`
-    : item.content.value;
+  if (item.kind === "observation") {
+    return `${item.content.skill} · 核验正确 ${item.content.correct} 次，错误 ${item.content.incorrect} 次`;
+  }
+  if (item.kind === "pitfall") {
+    const statusTag = item.content.status === "improved" ? "（已改善）" : "";
+    const hits =
+      item.content.hitCount && item.content.hitCount > 1
+        ? ` · 出现 ${item.content.hitCount} 次`
+        : "";
+    const detail = item.content.detail ? `：${item.content.detail}` : "";
+    return `${item.content.label ?? item.content.value ?? ""}${statusTag}${hits}${detail}`;
+  }
+  if (item.kind === "strength") {
+    const detail = item.content.detail ? `：${item.content.detail}` : "";
+    return `${item.content.label ?? item.content.value ?? ""}${detail}`;
+  }
+  return item.content.label ?? item.content.value ?? "";
 }
 
 export function PersonalMemoryPanel() {
@@ -68,7 +84,7 @@ export function PersonalMemoryPanel() {
       <div>
         <h2 id="personal-memory-title">个人记忆</h2>
         <p className="muted">
-          开启后，老师会在新会话里参考你的学习目标、讲解偏好和已核验的作答记录。
+          默认开启。老师会在新会话里结合你的学习目标、讲解偏好、常见易错点与进步记录，提供更贴合的引导；你随时可以关闭或删除单条记录。
         </p>
       </div>
       {memory.error ? (

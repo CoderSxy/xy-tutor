@@ -152,24 +152,33 @@ export async function* parseDocument(input: {
         const result = pageSchema.safeParse(value);
         if (!result.success) continue;
         clearTimeout(timer);
+        const page = result.data;
+        if (page.imageBase64 && input.ocr) {
+          try {
+            const recognized = await input.ocr.recognize(
+              {
+                bytes: Buffer.from(page.imageBase64, "base64"),
+                contentType: page.imageType ?? "image/jpeg",
+              },
+              input.signal,
+            );
+            page.text = recognized.text;
+            page.status = "ready";
+          } catch (err) {
+            if (input.signal.aborted) throw err;
+            if (page.text.trim()) {
+              page.status = "ready";
+            } else {
+              throw err;
+            }
+          }
+          delete page.imageBase64;
+        }
+        delete page.imageBase64;
         timer = setTimeout(() => {
           stalled = true;
           proc.kill("SIGKILL");
         }, PAGE_STALL_MS);
-        const page = result.data;
-        if (page.imageBase64 && input.ocr) {
-          const recognized = await input.ocr.recognize(
-            {
-              bytes: Buffer.from(page.imageBase64, "base64"),
-              contentType: page.imageType ?? "image/jpeg",
-            },
-            input.signal,
-          );
-          page.text = recognized.text;
-          page.status = "ready";
-          delete page.imageBase64;
-        }
-        delete page.imageBase64;
         yield page;
       }
       await exited;

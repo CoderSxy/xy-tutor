@@ -47,15 +47,16 @@ export function MaterialReview() {
     }>();
   useEffect(() => {
     if (remote.data?.payload) {
+      const list = remote.data.payload.questions;
       setQuestions(
-        remote.data.payload.questions.map((q) => ({
+        list.map((q) => ({
           key: crypto.randomUUID(),
           candidateIds: [q.candidateId],
           stem: q.stem,
           studentAnswer: q.studentAnswer,
           teacherAnnotation: q.teacherAnnotation,
           sources: q.sources,
-          selected: false,
+          selected: list.length === 1,
         })),
       );
       setConfirmed(remote.data.confirmedQuestionVersionIds);
@@ -154,7 +155,7 @@ export function MaterialReview() {
       <div className="page-heading">
         <h1>确认识别结果</h1>
         <p>
-          先核对题干和学生作答，再选择本次要辅导的题目。教师批注会单独保留。
+          先核对题干、学生原答与红笔订正，再选择本次要辅导的题目。
         </p>
       </div>
       {error && (

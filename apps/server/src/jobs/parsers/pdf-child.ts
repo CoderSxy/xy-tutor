@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { once } from "node:events";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createCanvas } from "@napi-rs/canvas";
+import { hasCorruptedPdfText } from "./pdf-text-quality.js";
 const path = process.argv[2];
 if (!path) throw Error("Missing private input");
 const PASSTHROUGH = new Set([
@@ -42,16 +43,17 @@ try {
       .map((item) => ("str" in item ? item.str : ""))
       .join(" ")
       .trim();
+    const needsVisualOcr = hasCorruptedPdfText(text);
     let imageBase64: string | undefined;
     let imageType: string | undefined;
-    if (!text && process.argv[3] === "render") {
+    if (needsVisualOcr && process.argv[3] === "render") {
       // 渲染是最贵的一步：先数再画，超限直接终止，别把内存花在注定要丢的页上。
       if (++rendered > maxOcrPages) throw Error("OCR_PAGE_LIMIT");
       const original = page.getViewport({ scale: 1 });
       if (original.width * original.height > 20000000)
         throw Error("IMAGE_PIXEL_LIMIT");
       const viewport = page.getViewport({
-        scale: Math.min(2, 1600 / Math.max(original.width, original.height)),
+        scale: Math.min(2.2, 1800 / Math.max(original.width, original.height)),
       });
       const canvas = createCanvas(
         Math.ceil(viewport.width),
@@ -72,7 +74,7 @@ try {
         pdfPageIndex: i - 1,
         printedPageLabel: labels?.[i - 1],
         text,
-        status: text ? "ready" : "needs_ocr",
+        status: !needsVisualOcr ? "ready" : "needs_ocr",
         imageBase64,
         imageType,
       }) + "\n",

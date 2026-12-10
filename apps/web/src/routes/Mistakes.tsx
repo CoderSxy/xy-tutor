@@ -9,6 +9,7 @@ import type { MistakePage } from "../../../../packages/contracts/src/mistakes.js
 import { Button } from "../components/ui/button";
 import { StatusPanel } from "../components/StatusPanel";
 import { Markdown } from "../components/Markdown";
+import { DocumentViewer } from "../features/uploads/DocumentViewer";
 import { ListPager } from "../features/student-insights/ListPager";
 
 const PAGE_SIZE = 20;
@@ -23,6 +24,11 @@ export function Mistakes() {
   const page = Math.max(1, Number(params.get("page") ?? 1) || 1);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [figureSource, setFigureSource] = useState<{
+    fileId: string;
+    pageIndex: number;
+    bbox?: number[];
+  }>();
   const query = new URLSearchParams({
     page: String(page),
     pageSize: String(PAGE_SIZE),
@@ -155,7 +161,20 @@ export function Mistakes() {
                   </small>
                 )}
               </div>
-              <Markdown>{m.stem}</Markdown>
+              <Markdown
+                onFigureClick={
+                  m.sourceFileId
+                    ? () =>
+                        setFigureSource({
+                          fileId: m.sourceFileId!,
+                          pageIndex: m.sourcePageIndex ?? 0,
+                          bbox: m.sourceBbox ?? undefined,
+                        })
+                    : undefined
+                }
+              >
+                {m.stem}
+              </Markdown>
               <div className="form-actions">
                 <Button
                   disabled={!!busy}
@@ -167,7 +186,7 @@ export function Mistakes() {
                       ? "重新练习"
                       : "开始订正 / 复习"}
                 </Button>
-                <Button asChild variant="ghost">
+                <Button asChild variant="outline">
                   <Link to={`/mistakes/${m.id}`}>查看历史与来源</Link>
                 </Button>
               </div>
@@ -190,6 +209,12 @@ export function Mistakes() {
           可以上传一道错题，或者开始练习；原始作答和每次订正都会保留。
         </StatusPanel>
       )}
+      <DocumentViewer
+        fileId={figureSource?.fileId}
+        pageIndex={figureSource?.pageIndex}
+        bbox={figureSource?.bbox}
+        onClose={() => setFigureSource(undefined)}
+      />
     </>
   );
 }

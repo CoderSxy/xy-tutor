@@ -29,6 +29,7 @@ import {
 import { LearningEvaluationService } from "./learning-evaluations.js";
 import { InsightRecordService } from "./records.js";
 import { InsightReportService } from "./reports.js";
+import { EducatorProfileService } from "./educator-profile.js";
 import { AppError } from "../../../../../packages/contracts/src/api.js";
 
 export const STUDENT_INSIGHT_PREFIX = "/api/admin/student-insights";
@@ -94,6 +95,7 @@ function registerRoutes(
   const evaluations = new LearningEvaluationService(deps.database, {
     groupReferenceEnabled: deps.groupReferenceEnabled ?? false,
   });
+  const educatorProfiles = new EducatorProfileService(deps.database);
 
   adminInsightRoute(app, "GET", "/students", async (request) => {
     const actor = requireSession(request).actor;
@@ -364,6 +366,26 @@ function registerRoutes(
       const reportId = idOf(request, "reportId");
       const { evidenceKey } = request.params as { evidenceKey: string };
       return reports.resolveEvidence(scope, reportId, evidenceKey);
+    },
+  );
+
+  adminInsightRoute(
+    app,
+    "GET",
+    "/students/:studentId/educator-profile",
+    async (request) => {
+      const scope = await scopeOf(request, deps.database);
+      return educatorProfiles.get(scope);
+    },
+  );
+
+  adminInsightRoute(
+    app,
+    "POST",
+    "/students/:studentId/educator-profile",
+    async (request) => {
+      const scope = await scopeOf(request, deps.database);
+      return educatorProfiles.save(scope, request.body);
     },
   );
 }

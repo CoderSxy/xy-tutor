@@ -3,6 +3,10 @@ const booleanFlag = z
   .union([z.boolean(), z.enum(["true", "false"])])
   .transform((value) => value === true || value === "true")
   .default(false);
+const defaultTrueBooleanFlag = z
+  .union([z.boolean(), z.enum(["true", "false"])])
+  .transform((value) => value === true || value === "true")
+  .default(true);
 const schema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -19,7 +23,7 @@ const schema = z.object({
   LEARNING_GROUP_REFERENCE_ENABLED: booleanFlag,
   PRACTICE_SETS_ENABLED: booleanFlag,
   MOBILE_STUDY_ENABLED: booleanFlag,
-  PERSONAL_MEMORY_ENABLED: booleanFlag,
+  PERSONAL_MEMORY_ENABLED: defaultTrueBooleanFlag,
 });
 export type FeatureFlags = {
   selfCheckEnabled: boolean;

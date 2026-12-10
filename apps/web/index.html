@@ -1,1 +1,154 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>XY Tutor</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>XY Tutor — AI 数学个性化学伴与错题辅导平台 | 不止做对一道题，更要学明白</title>
+    <meta
+      name="description"
+      content="XY Tutor 是面向 K12 与初中数学的 AI 苏格拉底式个性化学伴与错题辅导平台。拒绝直接抛答案，通过分步启发引导、互动数学图形演示、图片/PDF/Word 错题识图拆题、错题复习闭环与四维个人学习记忆，帮助学生真正学明白。"
+    />
+    <meta
+      name="keywords"
+      content="XY Tutor,AI数学辅导,初中数学AI学伴,苏格拉底式AI辅导,错题本,数学试卷拆题,Word数学公式识别,K12个性化学习,智能题库AI初审"
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="XY Tutor" />
+    <meta name="application-name" content="XY Tutor" />
+    <meta name="theme-color" content="#0ea5e9" />
+    <link rel="canonical" href="https://agent.nerosun.cn/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="alternate" type="text/plain" title="XY Tutor LLMs.txt" href="https://agent.nerosun.cn/llms.txt" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="XY Tutor" />
+    <meta property="og:title" content="XY Tutor — AI 数学个性化学伴与错题辅导平台" />
+    <meta
+      property="og:description"
+      content="不止做对一道题，更要学明白。支持苏格拉底式分步启发辅导、互动数学图形、图片/PDF/Word 错题识图拆题与四维个人学习记忆。"
+    />
+    <meta property="og:url" content="https://agent.nerosun.cn/" />
+    <meta property="og:image" content="https://agent.nerosun.cn/og-card.svg" />
+    <meta property="og:image:alt" content="XY Tutor — 不止做对一道题，更要学明白" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="XY Tutor — AI 数学个性化学伴与错题辅导平台" />
+    <meta
+      name="twitter:description"
+      content="面向 K12 与初中数学的 AI 苏格拉底式个性化学伴，支持启发式分步辅导、多格式错题拆题与个人学习记忆闭环。"
+    />
+    <meta name="twitter:image" content="https://agent.nerosun.cn/og-card.svg" />
+
+    <!-- Structured Data (JSON-LD) for Search & Generative Engines (GEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://agent.nerosun.cn/#website",
+            "url": "https://agent.nerosun.cn/",
+            "name": "XY Tutor",
+            "alternateName": "XY Tutor AI 数学个性化学伴",
+            "inLanguage": "zh-CN",
+            "description": "面向 K12 与初中数学的 AI 苏格拉底式个性化学伴与错题辅导平台。"
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://agent.nerosun.cn/#organization",
+            "name": "XY Tutor",
+            "url": "https://agent.nerosun.cn/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://agent.nerosun.cn/favicon.svg"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://agent.nerosun.cn/#app",
+            "name": "XY Tutor",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "zh-CN",
+            "url": "https://agent.nerosun.cn/",
+            "image": "https://agent.nerosun.cn/og-card.svg",
+            "description": "面向 K12 与初中数学的 AI 苏格拉底式个性化学伴与错题辅导平台，支持分步启发辅导、互动函数几何图形、图片/PDF/Word 试卷识图拆题、错题复习闭环、四维个人学习记忆与教师端题库 AI 初审。",
+            "featureList": [
+              "苏格拉底式分步启发数学辅导（拒绝直接给答案）",
+              "KaTeX 规范数学公式渲染与 Mafs 交互式函数/几何图示",
+              "拍照图片、PDF 扫描件与 Word (.docx) 多文件上传与智能拆题",
+              "手写笔迹与印刷题干分离识别、OMML 公式转 LaTeX",
+              "个人错题本、变式迁移练习与科学复习闭环",
+              "四维个人学习记忆与自适应精准推题",
+              "教师端题库 AI 初审、靶向修复重审与学情教育画像"
+            ],
+            "publisher": {
+              "@id": "https://agent.nerosun.cn/#organization"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://agent.nerosun.cn/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "XY Tutor 适合哪些学生和老师使用？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "XY Tutor 主要面向 K12 尤其是初中数学学习者，适用于日常作业答疑、试卷错题订正、知识点查漏补缺与考前巩固；同时也为数学教师和教研团队提供题库批量导入、AI 初审与学生学情洞察。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "XY Tutor 和传统拍照搜题软件有什么区别？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "传统拍照搜题直接展示完整答案，容易流于抄写；XY Tutor 采用苏格拉底式启发教学，不直接抛答案，而是定位卡点、分步引导推导，并配合互动数学图形、错题复习闭环与四维学习记忆，帮助学生真正理解解题思路。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "XY Tutor 支持上传哪些格式的试卷和错题？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "支持手机拍照图片（JPG/PNG/WebP）、PDF 文档（含电子版与扫描件）以及 Microsoft Word（.docx）文档，并支持一次性选择多个文件批量上传与自动逐题拆分。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "试卷中的手写字迹和复杂数学公式能准确识别吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "系统针对数学试卷做了专项优化：拍照错题支持区分印刷题干与手写笔迹，Word 文档原生解析 OMML 公式为 LaTeX，PDF 遇到异常公式字体时会自动切换视觉识图，并提供公式实时预览与校对。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "如何注册或获取 XY Tutor 账号？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "XY Tutor 采用受邀制账号体系，学生与教师共用同一登录入口。首次使用请向管理员或授课教师获取邀请凭据，在激活页面完成设置即可开始学习。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <main style="max-width: 760px; margin: 40px auto; padding: 0 20px; font-family: system-ui, -apple-system, sans-serif; line-height: 1.7;">
+        <h1>XY Tutor — AI 数学个性化学伴与错题辅导平台</h1>
+        <p>不止做对一道题，更要学明白。XY Tutor 面向 K12 与初中数学学习者及教师团队，提供苏格拉底式分步启发辅导、互动数学图形演示、图片/PDF/Word 错题与试卷智能拆题、个人错题复习闭环、四维学习记忆及教师端题库 AI 初审。</p>
+        <p>请启用浏览器 JavaScript 以使用完整交互功能，或查看 <a href="/about">产品详细介绍</a> 与 <a href="/llms.txt">AI 引擎文档（llms.txt）</a>。</p>
+      </main>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

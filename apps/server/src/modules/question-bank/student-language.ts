@@ -133,7 +133,10 @@ export function inspectStudentText(text: string): LanguageInspectResult {
   return { status: "accepted", reasonCodes: [] };
 }
 
-function latexOpen(text: string): boolean {
+function blockOpen(text: string): boolean {
+  const fences = (text.match(/```/g) ?? []).length;
+  if (fences % 2 === 1) return true;
+  if (/(?:^|\n)`{1,2}$/.test(text)) return true;
   const dollars = (text.match(/(?<!\\)\$/g) ?? []).length;
   if (dollars % 2 === 1) return true;
   const openParen = (text.match(/\\\(/g) ?? []).length;
@@ -147,12 +150,27 @@ function nextSegment(buffer: string): { segment: string; rest: string } | null {
   if (!buffer) return null;
   if (buffer.length >= MAX_UNCLOSED_BLOCK)
     return { segment: buffer, rest: "" };
+  // If a fenced code block (e.g. ```math-diagram) has started, wait until its closing ``` arrives.
+  const fenceStart = buffer.indexOf("```");
+  if (fenceStart === 0) {
+    const fenceEnd = buffer.indexOf("```", 3);
+    if (fenceEnd === -1) return null;
+    let end = fenceEnd + 3;
+    if (buffer[end] === "\n") end += 1;
+    return { segment: buffer.slice(0, end), rest: buffer.slice(end) };
+  }
+  if (fenceStart > 0) {
+    const before = buffer.slice(0, fenceStart);
+    if (!blockOpen(before)) {
+      return { segment: before, rest: buffer.slice(fenceStart) };
+    }
+  }
   const match = buffer.match(/[\s\S]*?(?:[。！？.!?\n]|$)/);
   if (!match || match[0].length === 0) return null;
   const segment = match[0];
-  if (segment.length < buffer.length && !latexOpen(segment))
+  if (segment.length < buffer.length && !blockOpen(segment))
     return { segment, rest: buffer.slice(segment.length) };
-  if (/[。！？.!?]$/.test(segment) && !latexOpen(segment))
+  if (/[。！？.!?]$/.test(segment) && !blockOpen(segment))
     return { segment, rest: buffer.slice(segment.length) };
   return null;
 }

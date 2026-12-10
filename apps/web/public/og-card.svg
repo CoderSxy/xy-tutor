@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#0B1220"/>
+  <circle cx="1040" cy="110" r="240" fill="#0EA5E9" fill-opacity="0.14"/>
+  <circle cx="160" cy="540" r="260" fill="#10B981" fill-opacity="0.12"/>
+  <rect x="72" y="72" width="1056" height="486" rx="28" fill="#111C30" stroke="#1E293B" stroke-width="2"/>
+  <rect x="128" y="128" width="64" height="64" rx="16" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+  <path d="M144 148C144 145.791 145.791 144 148 144H156C158.209 144 160 145.791 160 148V170C160 168.343 158.657 167 157 167H144V148Z" stroke="#38BDF8" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M176 148C176 145.791 174.209 144 172 144H164C161.791 144 160 145.791 160 148V170C160 168.343 161.343 167 163 167H176V148Z" stroke="#38BDF8" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="216" y="170" fill="#E2E8F0" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="36" font-weight="700">XY Tutor</text>
+  <text x="128" y="276" fill="#F8FAFC" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="56" font-weight="800">不止做对一道题，更要学明白。</text>
+  <text x="128" y="346" fill="#94A3B8" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28">面向 K12 与初中数学的 AI 苏格拉底式个性化学伴与错题辅导平台</text>
+  <rect x="128" y="408" width="212" height="52" rx="12" fill="#0EA5E9" fill-opacity="0.16" stroke="#38BDF8" stroke-opacity="0.4"/>
+  <text x="234" y="442" text-anchor="middle" fill="#7DD3FC" font-family="system-ui, -apple-system, 'PingFang SC', sans-serif" font-size="22" font-weight="600">启发式分步辅导</text>
+  <rect x="358" y="408" width="248" height="52" rx="12" fill="#10B981" fill-opacity="0.14" stroke="#34D399" stroke-opacity="0.4"/>
+  <text x="482" y="442" text-anchor="middle" fill="#6EE7B7" font-family="system-ui, -apple-system, 'PingFang SC', sans-serif" font-size="22" font-weight="600">图/PDF/Word 拆题</text>
+  <rect x="624" y="408" width="212" height="52" rx="12" fill="#6366F1" fill-opacity="0.16" stroke="#818CF8" stroke-opacity="0.4"/>
+  <text x="730" y="442" text-anchor="middle" fill="#A5B4FC" font-family="system-ui, -apple-system, 'PingFang SC', sans-serif" font-size="22" font-weight="600">错题本与学情记忆</text>
+  <text x="128" y="518" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">https://agent.nerosun.cn</text>
+</svg>

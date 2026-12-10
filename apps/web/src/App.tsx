@@ -28,6 +28,8 @@ import { StatusPanel } from "./components/StatusPanel";
 import { DesignPreview } from "./components/DesignPreview";
 import { Login } from "./routes/Login";
 import { Activate } from "./routes/Activate";
+import { About } from "./routes/About";
+import { RouteMetaSync } from "./lib/seo";
 import { Home } from "./routes/Home";
 import { Study } from "./routes/Study";
 import { TaskHistory } from "./routes/TaskHistory";
@@ -52,7 +54,9 @@ export function App() {
     return <DesignPreview />;
   return (
     <AuthProvider>
+      <RouteMetaSync />
       <Routes>
+        <Route path="/about" element={<About />} />
         <Route path="/activate" element={<Activate />} />
         <Route path="/reset" element={<Activate />} />
         <Route element={<Layout />}>

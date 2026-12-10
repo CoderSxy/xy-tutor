@@ -15,6 +15,7 @@ import { searchEligibleQuestions } from "./search.js";
 import type { QuestionBankService } from "./service.js";
 import type { SkillService } from "./skills.js";
 import type { QuestionBankImportService } from "./imports.js";
+import type { QuestionBankAiReviewService } from "./ai-review.js";
 
 const idParams = z.object({ id: z.uuid() });
 const importItemParams = z.object({ id: z.uuid(), itemId: z.uuid() });
@@ -37,9 +38,10 @@ export function registerQuestionBank(
     skills: SkillService;
     bank: QuestionBankService;
     imports?: QuestionBankImportService;
+    aiReview?: QuestionBankAiReviewService;
   },
 ) {
-  const { auth, database, skills, bank, imports } = deps;
+  const { auth, database, skills, bank, imports, aiReview } = deps;
 
   app.post("/api/admin/skills", async (req) =>
     skills.create(
@@ -173,6 +175,51 @@ export function registerQuestionBank(
     );
     app.post("/api/admin/question-bank/imports/:id/retry", async (req) =>
       imports.retry(requireSession(req).actor, idParams.parse(req.params).id),
+    );
+    app.delete("/api/admin/question-bank/imports/:id", async (req) =>
+      imports.remove(requireSession(req).actor, idParams.parse(req.params).id),
+    );
+  }
+
+  if (aiReview) {
+    app.post("/api/admin/question-bank/imports/:id/ai-review", async (req) =>
+      aiReview.enqueueBatchReview(
+        requireSession(req).actor,
+        idParams.parse(req.params).id,
+      ),
+    );
+    app.post(
+      "/api/admin/question-bank/imports/:id/items/:itemId/ai-review",
+      async (req) => {
+        const params = importItemParams.parse(req.params);
+        return aiReview.reviewSingleItem(
+          requireSession(req).actor,
+          params.id,
+          params.itemId,
+        );
+      },
+    );
+    app.post(
+      "/api/admin/question-bank/imports/:id/items/:itemId/ai-repair",
+      async (req) => {
+        const params = importItemParams.parse(req.params);
+        return aiReview.repairAndReReviewItem(
+          requireSession(req).actor,
+          params.id,
+          params.itemId,
+        );
+      },
+    );
+    app.get(
+      "/api/admin/question-bank/imports/:id/items/:itemId/reviews",
+      async (req) => {
+        const params = importItemParams.parse(req.params);
+        return aiReview.listItemReviews(
+          requireSession(req).actor,
+          params.id,
+          params.itemId,
+        );
+      },
     );
   }
 }

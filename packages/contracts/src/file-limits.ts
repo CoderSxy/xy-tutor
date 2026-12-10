@@ -46,6 +46,8 @@ export function fileTooLarge(
     size >
     (contentType === "application/pdf"
       ? MAX_MATERIAL_PDF_BYTES
-      : MAX_SOURCE_IMAGE_BYTES)
+      : contentType === DOCX_MIME
+        ? MAX_DOCX_BYTES
+        : MAX_SOURCE_IMAGE_BYTES)
   );
 }

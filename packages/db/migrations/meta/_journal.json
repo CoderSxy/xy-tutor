@@ -246,6 +246,27 @@
       "when": 1796025600000,
       "tag": "0034_question_bank_imports_and_embeddings",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796035200000,
+      "tag": "0035_personal_memory_upgrade",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796038800000,
+      "tag": "0036_student_educator_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796367600000,
+      "tag": "0037_question_bank_ai_review",
+      "breakpoints": true
     }
   ]
 }
