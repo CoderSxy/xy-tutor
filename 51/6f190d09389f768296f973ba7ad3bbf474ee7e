@@ -1,0 +1,41 @@
+apps/server/src/agent/graphify-out/cache/stat-index.json
+  s_ae6c88cf06cbef::t_64e204fc132f3b 1
+apps/web/src/features/question-bank/BatchImportPanel.tsx
+  s_4110d929016dbc::t_e9506c123df525 4,7,18-19,23-25,39-154,187-189,192-310,312,316-320,323-325,334,338-344,347-351,393-396,402-408,493,505,524-531,555-577,586-616,635-707,709-711,713,715-716,736-743,758-759,778-783,819-827,829-894,897,901-903,912,914-916,919-938,941-944,946,953-958,1037-1155
+apps/web/src/routes/MaterialReview.tsx
+  s_9f4a93d7c9bfca::t_27f9ca9c1611a3 50,52,59,158
+tests/unit/question-bank-ai-review.test.ts
+  s_4110d929016dbc::t_2c4d5a3d7fe6d4 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "516f190d09389f768296f973ba7ad3bbf474ee7e",
+  "prompts": {},
+  "sessions": {
+    "s_4110d929016dbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ef0-aea0-7213-9d45-33c11781ac35",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    },
+    "s_9f4a93d7c9bfca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20c23-7eaf-74d2-91aa-3c69b74596e5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    },
+    "s_ae6c88cf06cbef": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f4e-2402-73c1-ae68-ca574a987db8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
