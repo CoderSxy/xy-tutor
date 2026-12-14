@@ -1,0 +1,58 @@
+apps/web/src/routes/admin/Knowledge.tsx
+  s_5cdb11ce3b1c76::t_5d51e9887fe5f4 161,163-164
+  s_5cdb11ce3b1c76::t_03de6539f714c2 356,588,593
+  s_5cdb11ce3b1c76::t_e6369526753025 1-8,286-290,347-350,360-389,396,423-437,467-484,599-614
+  s_5cdb11ce3b1c76::t_5a3a175a3846b9 344,458
+  s_5cdb11ce3b1c76::t_5eaf022b20e80c 285
+  s_5cdb11ce3b1c76::t_9768722e380f01 291-292
+  s_5cdb11ce3b1c76::t_3fe89fdb785e99 357-359
+  s_5cdb11ce3b1c76::t_10e5649ab24ef4 438-439
+  s_5cdb11ce3b1c76::t_31dbdd222fc139 485-487
+  s_5cdb11ce3b1c76::t_cc5bb4fb1e8601 598
+  s_5cdb11ce3b1c76::t_dacd2a9b98fd96 615
+  s_5cdb11ce3b1c76::t_3e6c69f9a2c565 38-43,62-65,67-68,106,488
+apps/web/src/styles/global.css
+  s_5cdb11ce3b1c76::t_5a3a175a3846b9 1207-1214
+tests/e2e/admin-knowledge-ai-review.spec.ts
+  s_5cdb11ce3b1c76::t_89c02b7ddb7d8a 1-79
+apps/web/src/features/knowledge-base/AiReviewControls.tsx
+  s_5cdb11ce3b1c76::t_156ab45f4ceb77 19-24,115
+  s_5cdb11ce3b1c76::t_747375065a950b 161
+  s_5cdb11ce3b1c76::t_e6369526753025 194-211
+  s_5cdb11ce3b1c76::t_b29de716760052 130-132,159,259-264
+  s_5cdb11ce3b1c76::t_5a3a175a3846b9 1,34-66
+  s_5cdb11ce3b1c76::t_b39cfcd51db5da 2-18,25-33,67-114,116-129,133-158,160,162-193,212-258,265-267
+tests/e2e/admin-knowledge.spec.ts
+  s_5cdb11ce3b1c76::t_5a3a175a3846b9 288
+  s_5cdb11ce3b1c76::t_e9eb707eec527f 20-21,45-47,76,111-112,122-123,141-142,193,196,209-210,218-221
+  s_5cdb11ce3b1c76::t_a64ede58089288 113-121,124-136,211-217,224-227
+apps/web/src/routes/admin/KnowledgeReview.tsx
+  s_5cdb11ce3b1c76::t_03de6539f714c2 44,53,58,123,247,253-254,298
+  s_5cdb11ce3b1c76::t_e6369526753025 1-7,114-120,242-246,248-252,256-285
+  s_5cdb11ce3b1c76::t_ca62b00149230e 36-37,255,286-287,309
+apps/web/src/routes/admin/KnowledgeReviewRuns.tsx
+  s_5cdb11ce3b1c76::t_747375065a950b 180
+  s_5cdb11ce3b1c76::t_03de6539f714c2 35-156,226
+  s_5cdb11ce3b1c76::t_e6369526753025 31-34,164-166
+  s_5cdb11ce3b1c76::t_6346d14cb4b675 1-30,157-163,167-179,181-225
+apps/web/src/App.tsx
+  s_5cdb11ce3b1c76::t_5f45a08fdf9900 1,76-77
+apps/web/src/features/knowledge-base/api.ts
+  s_5cdb11ce3b1c76::t_c419db9c1d1176 17-18,23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dda5bad38c0377420c358b8c15624599c40815d9",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
