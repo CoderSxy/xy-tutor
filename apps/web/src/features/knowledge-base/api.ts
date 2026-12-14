@@ -14,10 +14,14 @@ export function useKnowledgeItems(query: {
   status?: string;
   q?: string;
   limit?: number;
+  offset?: number;
+  aiStatus?: string;
 }) {
   const params = new URLSearchParams();
   if (query.batchId) params.set("batchId", query.batchId);
   if (query.status) params.set("status", query.status);
+  if (query.aiStatus) params.set("aiStatus", query.aiStatus);
+  if (query.offset) params.set("offset", String(query.offset));
   if (query.q) params.set("q", query.q);
   params.set("limit", String(query.limit ?? 50));
   return useRemote<KnowledgeItemList>(

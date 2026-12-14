@@ -1,3 +1,4 @@
+import { KnowledgeReviewRuns } from "./routes/admin/KnowledgeReviewRuns";
 import { KnowledgeArticle } from "./routes/KnowledgeArticle";
 import { Materials } from "./routes/Materials";
 import { MaterialReview } from "./routes/MaterialReview";
@@ -72,6 +73,8 @@ export function App() {
           <Route path="/mistakes/:id" element={<MistakeDetail />} />
           <Route element={<RequireAdmin />}>
             <Route path="/admin/knowledge" element={<Knowledge />} />
+            <Route path="/admin/knowledge/review-runs" element={<KnowledgeReviewRuns />} />
+            <Route path="/admin/knowledge/review-runs/:id" element={<KnowledgeReviewRuns />} />
             <Route
               path="/admin/knowledge/:batchId"
               element={<KnowledgeReview />}

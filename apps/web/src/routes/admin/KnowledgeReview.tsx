@@ -1,3 +1,10 @@
+import {
+  ItemAiReview,
+  ReviewLaunchFeedback,
+  reviewPage,
+  useReviewPolling,
+  useStartKnowledgeReview,
+} from "../../features/knowledge-base/AiReviewControls";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { KnowledgeItemDTO } from "../../../../../packages/contracts/src/knowledge-base.js";
@@ -26,12 +33,15 @@ export function KnowledgeReview() {
   const { batchId } = useParams();
   const batch = useKnowledgeBatch(batchId);
   const items = useKnowledgeItems({ batchId, limit: 100 });
+  const review = useStartKnowledgeReview(items.reload);
+  useReviewPolling(items.data?.items, items.reload);
   const publishedItems = useKnowledgeItems({
     batchId,
     status: "published",
     limit: 100,
   });
   const [selected, setSelected] = useState<string[]>([]);
+  const [publicationNote, setPublicationNote] = useState("");
   const [reparsePrompt, setReparsePrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,12 +50,12 @@ export function KnowledgeReview() {
   const runStatus = batch.data?.latestRun?.status;
   useEffect(() => {
     if (runStatus === "queued" || runStatus === "processing") {
-      const timer = setTimeout(() => {
+      const timer = setInterval(() => {
         batch.reload();
         items.reload();
         publishedItems.reload();
       }, 2500);
-      return () => clearTimeout(timer);
+      return () => clearInterval(timer);
     }
   }, [runStatus, batch.reload, items.reload, publishedItems.reload]);
 
@@ -101,9 +111,16 @@ export function KnowledgeReview() {
     try {
       const published = await api<KnowledgeItemDTO[]>(
         "/api/admin/knowledge/items/publish",
-        { method: "POST", ...jsonBody({ ids: selected }) },
+        {
+          method: "POST",
+          ...jsonBody({
+            ids: selected,
+            ...(publicationNote.trim() ? { note: publicationNote.trim() } : {}),
+          }),
+        },
       );
       setSelected([]);
+      setPublicationNote("");
       setStatus(`已发布 ${published.length} 个知识点`);
       items.reload();
       publishedItems.reload();
@@ -222,6 +239,52 @@ export function KnowledgeReview() {
             </Button>
           </div>
         </div>
+        {pending.some(
+          (item) =>
+            selected.includes(item.id) &&
+            (item.aiStatus === "fail" || item.aiStatus === "needs_human"),
+        ) && (
+          <Field label="人工发布备注（选填）">
+            <Textarea
+              value={publicationNote}
+              maxLength={600}
+              onChange={(event) => setPublicationNote(event.target.value)}
+            />
+          </Field>
+        )}
+        <div className="form-actions">
+          <Button
+            variant="outline"
+            disabled={!batchId || !batchData.pendingCount || review.busy}
+            onClick={() => batchId && void review.start({ batchId })}
+          >
+            AI 批量审核
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!selected.length || review.busy}
+            onClick={() => void review.start({ itemIds: selected })}
+          >
+            AI 审核所选
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!pending.some((item) => item.aiStatus === "pass")}
+            onClick={() =>
+              setSelected(
+                pending
+                  .filter((item) => item.aiStatus === "pass")
+                  .map((item) => item.id),
+              )
+            }
+          >
+            选择 AI 通过项
+          </Button>
+          <Link className="text-link" to={reviewPage}>
+            AI 批量审核记录
+          </Link>
+        </div>
+        <ReviewLaunchFeedback runId={review.runId} error={review.error} />
         {items.loading && !items.data ? (
           <StatusPanel state="loading" title="正在读取知识点" />
         ) : items.error ? (
@@ -232,7 +295,7 @@ export function KnowledgeReview() {
           />
         ) : pending.length ? (
           pending.map((item, index) => (
-            <div className="list-row" key={item.id}>
+            <div className="list-row knowledge-item-row" key={item.id}>
               <label className="checkline">
                 <input
                   type="checkbox"
@@ -243,6 +306,7 @@ export function KnowledgeReview() {
                 选择此知识点
               </label>
               <span className="badge">{knowledgeStatus[item.status]}</span>
+              <ItemAiReview item={item} onChange={items.reload} />
               {item.replacesItemId ? (
                 <p className="muted text-small">
                   确认后将更新「
