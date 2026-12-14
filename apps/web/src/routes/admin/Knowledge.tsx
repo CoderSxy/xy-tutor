@@ -1,3 +1,11 @@
+import {
+  aiLabels,
+  ItemAiReview,
+  ReviewLaunchFeedback,
+  reviewPage,
+  useReviewPolling,
+  useStartKnowledgeReview,
+} from "../../features/knowledge-base/AiReviewControls";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type {
@@ -23,10 +31,23 @@ import {
 } from "../../features/knowledge-base/status";
 
 type BatchList = { items: KnowledgeBatchDTO[]; total: number };
+const batchPageSize = 10;
+
+function batchLabel(batch: KnowledgeBatchDTO) {
+  return batch.files[0]?.name ?? new Date(batch.createdAt).toLocaleString();
+}
 
 export function Knowledge() {
   const a = useAuth();
   const navigate = useNavigate();
+  const [autoAiReview, setAutoAiReview] = useState(false);
+  const [aiFilter, setAiFilter] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [reviewIds, setReviewIds] = useState<string[]>([]);
+  const [batchFilter, setBatchFilter] = useState("");
+  const [batchFilterLabel, setBatchFilterLabel] = useState("");
+  const [batchOffset, setBatchOffset] = useState(0);
+  const pageSize = 30;
   const [writing, setWriting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [text, setText] = useState("");
@@ -45,9 +66,24 @@ export function Knowledge() {
   const items = useKnowledgeItems({
     status: statusFilter || undefined,
     q: appliedSearch || undefined,
-    limit: 100,
+    aiStatus: aiFilter || undefined,
+    offset,
+    batchId: batchFilter || undefined,
+    limit: pageSize,
   });
-  const batches = useRemote<BatchList>("/api/admin/knowledge/batches?limit=10");
+  const review = useStartKnowledgeReview(items.reload);
+  useReviewPolling(items.data?.items, items.reload);
+  const batchListUrl = `/api/admin/knowledge/batches?limit=${batchPageSize}`;
+  const batches = useRemote<BatchList>(batchListUrl);
+  const olderBatchUrl = batchOffset
+    ? `${batchListUrl}&offset=${batchOffset}`
+    : null;
+  const olderBatches = useRemote<BatchList>(olderBatchUrl);
+  const batchChoices = batchOffset
+    ? olderBatches.forPath === olderBatchUrl
+      ? (olderBatches.data?.items ?? [])
+      : []
+    : (batches.data?.items ?? []);
 
   useEffect(() => {
     if (
@@ -84,6 +120,7 @@ export function Knowledge() {
           method: "POST",
           ...jsonBody({
             ...(text.trim() ? { text: text.trim() } : {}),
+            ...(autoAiReview ? { autoAiReview: true } : {}),
             fileIds: files.map((file) => file.id),
             ...(prompt.trim() ? { extraPrompt: prompt.trim() } : {}),
           }),
@@ -138,7 +175,10 @@ export function Knowledge() {
         ...jsonBody(patch),
       });
       setWriting(false);
+      setOffset(0);
       setStatusFilter("pending_review");
+      setAiFilter("");
+      setBatchFilter("");
       setAppliedSearch("");
       setSearch("");
       items.reload();
@@ -259,6 +299,14 @@ export function Knowledge() {
               }
             />
           )}
+          <label className="checkline">
+            <input
+              type="checkbox"
+              checked={autoAiReview}
+              onChange={(e) => setAutoAiReview(e.target.checked)}
+            />
+            解析完成后自动 AI 批审
+          </label>
           <div className="form-actions">
             <Button
               disabled={busy || (!text.trim() && files.length === 0)}
@@ -310,21 +358,97 @@ export function Knowledge() {
         <div className="section-head">
           <h2>知识点列表</h2>
           <div className="row-actions">
-            <Field label="状态">
+            <Field label="人工状态">
               <Select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setOffset(0);
+                  setStatusFilter(e.target.value);
+                }}
               >
                 <option value="">全部</option>
                 <option value="pending_review">待确认</option>
                 <option value="published">已发布</option>
                 <option value="discarded">已丢弃</option>
+                <option value="withdrawn">已撤回</option>
               </Select>
             </Field>
+            <Field label="AI 状态">
+              <Select
+                value={aiFilter}
+                onChange={(e) => {
+                  setOffset(0);
+                  setAiFilter(e.target.value);
+                }}
+              >
+                <option value="">全部</option>
+                {Object.entries(aiLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div className="form-stack">
+              <Field
+                label="资料批次"
+                error={batchOffset ? olderBatches.error : undefined}
+              >
+                <Select
+                  value={batchFilter}
+                  onChange={(e) => {
+                    setOffset(0);
+                    setBatchFilter(e.target.value);
+                    setBatchFilterLabel(
+                      e.target.selectedOptions[0]?.text ?? "",
+                    );
+                  }}
+                >
+                  <option value="">全部</option>
+                  {batchFilter &&
+                    !batchChoices.some(({ id }) => id === batchFilter) && (
+                      <option value={batchFilter}>{batchFilterLabel}</option>
+                    )}
+                  {batchChoices.map((batch) => (
+                    <option key={batch.id} value={batch.id}>
+                      {batchLabel(batch)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {(batchOffset > 0 ||
+                (batches.data?.total ?? 0) > batchPageSize) && (
+                <div className="row-actions">
+                  <Button
+                    variant="ghost"
+                    disabled={!batchOffset}
+                    onClick={() => setBatchOffset(batchOffset - batchPageSize)}
+                  >
+                    较新的资料批次
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={
+                      olderBatches.loading ||
+                      batchOffset + batchPageSize >= (batches.data?.total ?? 0)
+                    }
+                    onClick={() => setBatchOffset(batchOffset + batchPageSize)}
+                  >
+                    较早的资料批次
+                  </Button>
+                  {batchOffset > 0 && olderBatches.error && (
+                    <Button variant="ghost" onClick={olderBatches.reload}>
+                      重新读取批次
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
             <form
               className="row-actions"
               onSubmit={(e) => {
                 e.preventDefault();
+                setOffset(0);
                 setAppliedSearch(search.trim());
               }}
             >
@@ -351,6 +475,23 @@ export function Knowledge() {
             手工录入知识点
           </Button>
         </div>
+        <div className="form-actions">
+          <Button
+            disabled={!reviewIds.length || review.busy}
+            onClick={() => void review.start({ itemIds: reviewIds })}
+          >
+            AI 批量审核所选（{reviewIds.length}）
+          </Button>
+          {reviewIds.length > 0 && (
+            <Button variant="ghost" onClick={() => setReviewIds([])}>
+              清空选择
+            </Button>
+          )}
+          <Link className="text-link" to={reviewPage}>
+            AI 批量审核记录
+          </Link>
+        </div>
+        <ReviewLaunchFeedback runId={review.runId} error={review.error} />
         {writing && (
           <KnowledgeItemEditor
             item={{ title: "", summary: "" }}
@@ -369,7 +510,7 @@ export function Knowledge() {
           />
         ) : items.data?.items.length ? (
           items.data.items.map((item) => (
-            <div className="list-row" key={item.id}>
+            <div className="list-row knowledge-item-row" key={item.id}>
               <div className="grow">
                 <h3>{item.title}</h3>
                 <p>{item.summary}</p>
@@ -378,6 +519,28 @@ export function Knowledge() {
                 </small>
               </div>
               <span className="badge">{knowledgeStatus[item.status]}</span>
+              {(item.status === "pending_review" ||
+                item.status === "published") && (
+                <label className="checkline">
+                  <input
+                    type="checkbox"
+                    aria-label={`批审 ${item.title}`}
+                    checked={reviewIds.includes(item.id)}
+                    disabled={
+                      reviewIds.length >= 100 && !reviewIds.includes(item.id)
+                    }
+                    onChange={(e) =>
+                      setReviewIds(
+                        e.target.checked
+                          ? [...reviewIds, item.id]
+                          : reviewIds.filter((id) => id !== item.id),
+                      )
+                    }
+                  />
+                  选入批审
+                </label>
+              )}
+              <ItemAiReview item={item} onChange={items.reload} />
               {editing !== item.id && (
                 <div className="row-actions">
                   {(item.status === "pending_review" ||
@@ -477,16 +640,34 @@ export function Knowledge() {
         ) : (
           <StatusPanel
             title={
-              statusFilter || appliedSearch
+              statusFilter || aiFilter || batchFilter || appliedSearch
                 ? "没有符合条件的知识点"
                 : "还没有知识点"
             }
           >
-            {statusFilter || appliedSearch
+            {statusFilter || aiFilter || batchFilter || appliedSearch
               ? "换一个状态或关键词试试。"
               : "先上传一份资料，解析后逐条确认发布。"}
           </StatusPanel>
         )}
+        <div className="form-actions">
+          <Button
+            variant="outline"
+            disabled={offset === 0 || items.loading}
+            onClick={() => setOffset(offset - pageSize)}
+          >
+            上一页
+          </Button>
+          <Button
+            variant="outline"
+            disabled={
+              items.loading || offset + pageSize >= (items.data?.total ?? 0)
+            }
+            onClick={() => setOffset(offset + pageSize)}
+          >
+            下一页
+          </Button>
+        </div>
       </section>
     </>
   );

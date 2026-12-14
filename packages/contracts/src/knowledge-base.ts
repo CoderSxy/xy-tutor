@@ -1,3 +1,4 @@
+import type { KnowledgeAiStatus } from "./knowledge-review.js";
 import { z } from "zod";
 
 export const KNOWLEDGE_ITEM_STATUSES = [
@@ -34,6 +35,9 @@ export type KnowledgeDocument = {
 };
 
 export type KnowledgeItemDTO = {
+  aiStatus?: KnowledgeAiStatus;
+  aiRunId?: string | null;
+  aiIssueSummary?: string | null;
   id: string;
   batchId: string | null;
   parseRunId: string | null;
@@ -81,6 +85,7 @@ export type KnowledgeSearchHit = {
 export const createBatchInput = z
   .object({
     text: z.string().trim().max(50_000).optional(),
+    autoAiReview: z.boolean().optional(),
     fileIds: z.array(z.uuid()).max(10).default([]),
     extraPrompt: z.string().trim().max(4000).optional(),
   })

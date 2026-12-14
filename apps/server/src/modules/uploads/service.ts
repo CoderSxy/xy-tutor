@@ -1,5 +1,6 @@
 import {
   DOCX_MIME,
+  MARKDOWN_MIME,
   QUESTION_BANK_IMPORT_CONTENT_TYPES,
   fileTooLarge,
 } from "../../../../../packages/contracts/src/file-limits.js";
@@ -95,9 +96,10 @@ export class UploadService {
       if (
         !v.contentType.startsWith("image/") &&
         v.contentType !== "application/pdf" &&
-        v.contentType !== DOCX_MIME
+        v.contentType !== DOCX_MIME &&
+        v.contentType !== MARKDOWN_MIME
       )
-        throw new AppError("VALIDATION", 422, "学生材料须为 Word (.docx)、PDF 或图片");
+        throw new AppError("VALIDATION", 422, "学生材料须为 Markdown、Word (.docx)、PDF 或图片");
       await this.auth.requireStudentAccess(actor, v.studentId);
     } else if (v.purpose === "knowledge_source") {
       requireAdmin(actor);
@@ -118,7 +120,7 @@ export class UploadService {
           v.contentType as (typeof QUESTION_BANK_IMPORT_CONTENT_TYPES)[number],
         )
       )
-        throw new AppError("VALIDATION", 422, "题库导入仅支持 .docx、PDF 或图片");
+        throw new AppError("VALIDATION", 422, "题库导入仅支持 Markdown、.docx、PDF 或图片");
     } else {
       if (!v.studentId) throw new AppError("VALIDATION", 422, "缺少学生信息");
       if (!v.conversationId)

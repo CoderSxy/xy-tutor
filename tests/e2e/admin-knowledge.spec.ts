@@ -17,6 +17,8 @@ type MockItem = {
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  aiStatus?: "fail";
+  aiIssueSummary?: string;
 };
 
 async function login(page: Page) {
@@ -40,6 +42,9 @@ async function mockKnowledgeApi(
     patchBody: undefined as unknown,
     draftBody: undefined as unknown,
     reparseBody: undefined as unknown,
+    uploadBody: undefined as unknown,
+    publishBody: undefined as unknown,
+    singleReviewBody: undefined as unknown,
   };
   const run = () => ({
     id: runId,
@@ -68,6 +73,7 @@ async function mockKnowledgeApi(
     const method = request.method();
     let body: unknown = {};
     if (path === "/api/admin/knowledge/batches" && method === "POST") {
+      state.uploadBody = request.postDataJSON();
       state.created = true;
       const titles = initial.parseTitles ?? ["分数加减法"];
       state.items = titles.map((title, index) => ({
@@ -102,11 +108,38 @@ async function mockKnowledgeApi(
           (!q || item.title.includes(q) || item.summary.includes(q)),
       );
       body = { items, total: items.length };
+    } else if (path.endsWith("/ai-review") && method === "POST") {
+      state.singleReviewBody = request.postDataJSON();
+      state.items = state.items.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              aiStatus: "fail",
+              aiIssueSummary: "请核对分母相同的条件。",
+            }
+          : item,
+      );
+      body = { id: runId };
+    } else if (path.endsWith("/ai-reviews") && method === "GET") {
+      body = [
+        {
+          id: runId,
+          runId,
+          itemId,
+          phase: "review",
+          status: "fail",
+          issues: [{ detail: "请核对分母相同的条件。" }],
+          createdAt: now,
+          model: "fixture-model",
+          ruleVersion: "knowledge-review-v1",
+        },
+      ];
     } else if (path.endsWith("/drafts")) {
       state.draftBody = request.postDataJSON();
       body = { id: itemId.replace(/1$/, "2"), status: "pending_review" };
     } else if (path.endsWith("/publish")) {
-      const ids = (request.postDataJSON() as { ids: string[] }).ids;
+      state.publishBody = request.postDataJSON();
+      const { ids } = state.publishBody as { ids: string[] };
       state.items = state.items.map((item) =>
         ids.includes(item.id)
           ? { ...item, status: "published", publishedAt: now }
@@ -157,8 +190,10 @@ test("uploads source text, reviews pending items and publishes them", async ({
   await page
     .getByLabel("粘贴知识点内容")
     .fill("同分母分数相加减，分母不变，分子相加减。");
+  await page.getByRole("checkbox", { name: "解析完成后自动 AI 批审" }).check();
   await page.getByRole("button", { name: "解析为知识点" }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/knowledge/${batchId}$`));
+  expect(state.uploadBody).toMatchObject({ autoAiReview: true });
   await expect(
     page.getByRole("heading", { name: "检查知识点", exact: true }),
   ).toBeVisible();
@@ -171,9 +206,25 @@ test("uploads source text, reviews pending items and publishes them", async ({
     title: "同分母分数加减法",
     summary: "分母不变，分子相加减。",
   });
-  await page.getByRole("checkbox").first().check();
+  await page.getByRole("button", { name: "AI 审核", exact: true }).click();
+  await expect(page.getByText("AI 未通过", { exact: true })).toBeVisible();
+  expect(state.singleReviewBody).toMatchObject({
+    requestKey: expect.any(String),
+  });
+  await expect(page.getByText("请核对分母相同的条件。")).toHaveAttribute(
+    "title",
+    "请核对分母相同的条件。",
+  );
+  await page.getByRole("button", { name: "审核记录", exact: true }).click();
+  await expect(page.getByText(/fixture-model/)).toBeVisible();
+  await page.getByRole("checkbox", { name: "选择 同分母分数加减法" }).check();
+  await page.getByLabel("人工发布备注（选填）").fill("已核对原资料");
   await page.getByRole("button", { name: "确认发布所选" }).click();
   await expect(page.getByText("已发布 1 个知识点")).toBeVisible();
+  expect(state.publishBody).toMatchObject({
+    ids: [itemId],
+    note: "已核对原资料",
+  });
   await page.getByRole("link", { name: "返回知识点列表" }).click();
   await expect(page).toHaveURL(/\/admin\/knowledge$/);
   await expect(page.getByText("同分母分数加减法")).toBeVisible();
@@ -234,7 +285,7 @@ test("filters published items, edits them and requests a reparse", async ({
   });
   await page.goto("/admin/knowledge");
   await login(page);
-  await page.getByLabel("状态").selectOption("published");
+  await page.getByLabel("人工状态", { exact: true }).selectOption("published");
   await expect(page.getByText("异分母分数加减法")).toBeVisible();
   await page.getByRole("button", { name: "编辑" }).click();
   await page.getByLabel("总结").fill("先通分，再按同分母计算。");

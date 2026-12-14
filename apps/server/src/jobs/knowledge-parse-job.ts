@@ -1,3 +1,4 @@
+import type { KnowledgeAiReviewService } from "../modules/knowledge-base/ai-review.js";
 import { z } from "zod";
 import type { ModelGateway } from "../agent/provider.js";
 import type { Database } from "../../../../packages/db/src/client.js";
@@ -28,6 +29,7 @@ type SourceFileRow = {
 };
 
 const RUN_ERROR_CODES = new Set([
+  "INVALID_MARKDOWN",
   "PDF_PAGE_LIMIT",
   "OCR_PAGE_LIMIT",
   "FILE_SIZE_LIMIT",
@@ -69,7 +71,11 @@ export async function parseKnowledgeRun(
   uploads: { store?: FileStore },
   runId: string,
   signal: AbortSignal,
-  options: { replacesItemId?: string | null; ocr?: OcrProvider } = {},
+  options: {
+    replacesItemId?: string | null;
+    ocr?: OcrProvider;
+    aiReview?: KnowledgeAiReviewService;
+  } = {},
 ): Promise<void> {
   const run = (
     await db.pool.query<RunRow>(
@@ -129,6 +135,7 @@ export async function parseKnowledgeRun(
           )
         ).rows;
     let text = focus ? `标题：${focus.title}\n总结：${focus.summary}` : "";
+    let reviewSourceText: string | null = null;
     let truncated = false;
     let sourceNotice: string | null = null;
     const readableFiles = files.length > 0 && !store ? [] : files;
@@ -149,7 +156,10 @@ export async function parseKnowledgeRun(
           ocr: options.ocr,
         },
       );
-      if (extracted.text.trim()) text = extracted.text;
+      if (extracted.text.trim()) {
+        text = extracted.text;
+        reviewSourceText = extracted.text.slice(0, 12000);
+      }
       truncated = extracted.truncated;
     }
     if (!text.trim()) throw new PermanentJobError("EMPTY_KNOWLEDGE_SOURCE");
@@ -215,9 +225,32 @@ export async function parseKnowledgeRun(
         }
       }
       await tx.query(
-        "UPDATE knowledge_parse_runs SET status='succeeded',model=$2,error_code=NULL,notice=$3,completed_at=now() WHERE id=$1",
-        [runId, gateway.runtime.model.id, notices.join("") || null],
+        "UPDATE knowledge_parse_runs SET status='succeeded',model=$2,error_code=NULL,notice=$3,completed_at=now(),review_source_text=$4 WHERE id=$1",
+        [
+          runId,
+          gateway.runtime.model.id,
+          notices.join("") || null,
+          reviewSourceText,
+        ],
       );
+      if (options.aiReview) {
+        const {
+          rows: [auto],
+        } = await tx.query<{ actor_id: string }>(
+          `SELECT b.actor_id FROM knowledge_parse_runs r JOIN knowledge_batches b ON b.id=r.batch_id
+           WHERE r.id=$1 AND r.auto_ai_review`,
+          [runId],
+        );
+        if (auto)
+          await options.aiReview.createInTransaction(
+            tx,
+            auto.actor_id,
+            "parse:" + runId,
+            { batchId: run.batch_id, runId },
+            true,
+            true,
+          );
+      }
     });
   } catch (error) {
     await db.pool.query(
@@ -233,6 +266,7 @@ export function knowledgeParseHandler(
   gateway: ModelGateway,
   uploads: { store?: FileStore },
   ocr?: OcrProvider,
+  aiReview?: KnowledgeAiReviewService,
 ): JobHandler {
   return async (job, signal) => {
     const payload = z
@@ -244,6 +278,7 @@ export function knowledgeParseHandler(
     await parseKnowledgeRun(db, gateway, uploads, payload.runId, signal, {
       replacesItemId: payload.replacesItemId,
       ocr,
+      aiReview,
     });
     return { runId: payload.runId };
   };

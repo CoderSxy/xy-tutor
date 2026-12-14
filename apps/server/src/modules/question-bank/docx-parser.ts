@@ -265,7 +265,7 @@ export function fallbackSplitQuestions(
   if (!normalized) return [];
   // Match common Chinese/Arabic question numbering at line starts: "1.", "1、", "1)", "第1题"
   const parts = normalized
-    .split(/(?=(?:^|\n)\s*(?:第\s*\d+\s*题|\d+\s*[.、．)）]))/)
+    .split(/(?=(?:^|\n)[ \t]*(?:#{1,6}[ \t]+)?(?:第\s*\d+\s*题|\d+\s*[.、．)）]))/)
     .map((s) => s.trim())
     .filter((s) => s.length >= 4 && !isExamHeaderOnly(s));
   if (parts.length >= 1) {

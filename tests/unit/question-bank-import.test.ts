@@ -9,12 +9,12 @@ import { inspectStudentText } from "../../apps/server/src/modules/question-bank/
 
 describe("question bank import helpers", () => {
   it("enforces size limits for docx, pdf, and 20MB images", () => {
-    expect(fileTooLarge("question_bank_import", DOCX_MIME, 15 * 1024 ** 2)).toBe(
-      false,
-    );
-    expect(fileTooLarge("question_bank_import", DOCX_MIME, 21 * 1024 ** 2)).toBe(
-      true,
-    );
+    expect(
+      fileTooLarge("question_bank_import", DOCX_MIME, 15 * 1024 ** 2),
+    ).toBe(false);
+    expect(
+      fileTooLarge("question_bank_import", DOCX_MIME, 21 * 1024 ** 2),
+    ).toBe(true);
     expect(
       fileTooLarge("question_bank_import", "application/pdf", 25 * 1024 ** 2),
     ).toBe(false);
@@ -24,9 +24,9 @@ describe("question bank import helpers", () => {
     expect(
       fileTooLarge("question_bank_import", "image/png", 21 * 1024 ** 2),
     ).toBe(true);
-    expect(
-      fileTooLarge("student_material", "image/jpeg", 19 * 1024 ** 2),
-    ).toBe(false);
+    expect(fileTooLarge("student_material", "image/jpeg", 19 * 1024 ** 2)).toBe(
+      false,
+    );
   });
 
   it("splits numbered questions and extracts inline answers in fallback mode", () => {
@@ -63,4 +63,27 @@ describe("question bank import helpers", () => {
       "accepted",
     );
   });
+});
+
+it("splits numbered Markdown headings and preserves formulas", () => {
+  const items = fallbackSplitQuestions("## 1. 计算 $x^2$。\n\n## 2. 求 $y^2$ 的值。");
+  expect(items.map(({ stem }) => stem)).toEqual([
+    "## 1. 计算 $x^2$。",
+    "## 2. 求 $y^2$ 的值。",
+  ]);
+});
+
+it("reads UTF-8 Markdown as document text without OCR", async () => {
+  const { parseDocument } =
+    await import("../../apps/server/src/jobs/parsers/pdf-process.js");
+  const text = "## 1. 计算 $x^2$\n\n答案：4";
+  const pages = [];
+  for await (const page of parseDocument({
+    bytes: Buffer.from("\uFEFF" + text),
+    contentType: "text/markdown",
+    signal: new AbortController().signal,
+  })) {
+    pages.push(page);
+  }
+  expect(pages).toEqual([{ pdfPageIndex: 0, text, status: "ready" }]);
 });

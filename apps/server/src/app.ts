@@ -1,3 +1,4 @@
+import { KNOWLEDGE_REVIEW_JOB, KnowledgeAiReviewService } from "./modules/knowledge-base/ai-review.js";
 import { KNOWLEDGE_EMBEDDING_JOB, KnowledgeEmbeddingService, type EmbeddingProvider } from "./modules/knowledge-base/embedding.js";
 import { registerPersonalMemory } from "./modules/personal-memory/routes.js";
 import { PERSONAL_MEMORY_JOB, PersonalMemoryService, personalMemoryHandler } from "./modules/personal-memory/service.js";
@@ -196,9 +197,14 @@ export function buildApp(deps: AppDependencies) {
         deps.database!,
         deps.gateway,
       );
+      const knowledgeAiReview = new KnowledgeAiReviewService(deps.database!, deps.gateway, {
+        store: deps.fileStore,
+        ocr: deps.ocr,
+      });
       registerKnowledgeBase(
         scoped,
         new KnowledgeBaseService(deps.database!, jobs, !!deps.gateway, knowledgeEmbedding),
+        knowledgeAiReview,
       );
       registerQuestionBank(scoped, {
         auth,
@@ -434,6 +440,7 @@ export function buildApp(deps: AppDependencies) {
               deps.ocr,
               deps.gateway,
             ),
+            [KNOWLEDGE_REVIEW_JOB]: (job, signal) => knowledgeAiReview.execute(job, signal),
             [KNOWLEDGE_EMBEDDING_JOB]: (job, signal) => knowledgeEmbedding?.index(job.payload, signal) ?? Promise.resolve({ skipped: true }),
             [QUESTION_EMBEDDING_JOB]: (job, signal) => questionEmbedding.index(job.payload, signal),
             [QUESTION_BANK_IMPORT_JOB]: questionBankImportHandler(
@@ -466,6 +473,7 @@ export function buildApp(deps: AppDependencies) {
                     deps.gateway,
                     uploads,
                     deps.ocr,
+                    knowledgeAiReview,
                   ),
                 }
               : {}),

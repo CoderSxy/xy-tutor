@@ -1,4 +1,6 @@
 import {
+  MARKDOWN_MIME,
+  MAX_MARKDOWN_BYTES,
   MAX_TEXTBOOK_PAGES,
   MAX_MATERIAL_PAGES,
   MAX_OCR_PAGES,
@@ -15,7 +17,7 @@ import type { Readable } from "node:stream";
 import { createInterface } from "node:readline";
 import { imageSize } from "image-size";
 import { z } from "zod";
-import { toJobError } from "../errors.js";
+import { PermanentJobError, toJobError } from "../errors.js";
 import type { OcrProvider } from "./ocr.js";
 export type ParsedPage = {
   pdfPageIndex: number;
@@ -59,6 +61,19 @@ export async function* parseDocument(input: {
     const bytes = input.bytes ?? (await input.read?.());
     if (!bytes) throw Error("MISSING_INPUT");
     if (bytes.length > maxBytes) throw Error("FILE_SIZE_LIMIT");
+    if (input.contentType === MARKDOWN_MIME) {
+      input.signal.throwIfAborted();
+      if (bytes.length >= MAX_MARKDOWN_BYTES) throw Error("FILE_SIZE_LIMIT");
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
+        if (!text || text.includes("\0")) throw Error("Invalid Markdown text");
+      } catch {
+        throw new PermanentJobError("INVALID_MARKDOWN");
+      }
+      yield { pdfPageIndex: 0, text, status: "ready" };
+      return;
+    }
     const dimensions = imageSize(bytes);
     if (
       !dimensions.width ||

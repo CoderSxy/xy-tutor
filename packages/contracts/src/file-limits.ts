@@ -1,7 +1,10 @@
 import { MAX_SOURCE_IMAGE_BYTES } from "./conversation-images.js";
 export const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const MARKDOWN_MIME = "text/markdown";
+export const MAX_MARKDOWN_BYTES = 10 * 1024 ** 2;
 export const QUESTION_BANK_IMPORT_CONTENT_TYPES = [
+  MARKDOWN_MIME,
   DOCX_MIME,
   "application/pdf",
   "image/png",
@@ -28,6 +31,7 @@ export function fileTooLarge(
   if (purpose === "textbook") return size >= MAX_TEXTBOOK_PDF_BYTES;
   if (purpose === "conversation_image")
     return size > MAX_SOURCE_IMAGE_BYTES;
+  if (contentType === MARKDOWN_MIME) return size >= MAX_MARKDOWN_BYTES;
   if (purpose === "question_bank_import") {
     if (contentType === "application/pdf") return size > MAX_MATERIAL_PDF_BYTES;
     if (contentType === DOCX_MIME) return size > MAX_DOCX_BYTES;

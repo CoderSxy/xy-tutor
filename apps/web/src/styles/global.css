@@ -1205,6 +1205,14 @@ body .katex .mfrac .frac-line {
   color: var(--muted);
   font-size: 14px;
 }
+.list-row.knowledge-item-row {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.knowledge-item-row > .grow {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+}
 .history-info {
   flex: 1 1 260px;
   display: grid;
