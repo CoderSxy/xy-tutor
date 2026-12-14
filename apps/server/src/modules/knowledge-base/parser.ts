@@ -124,12 +124,13 @@ export async function extractBatchText(
   };
   if (batch.textContent) push(batch.textContent);
   for (const file of batch.files) {
-    if (file.content_type === "text/plain" || file.content_type === "text/markdown") {
+    if (file.content_type === "text/plain") {
       push((await reader.read(file.object_key)).toString("utf8"));
       continue;
     }
     if (
       file.content_type === "application/pdf" ||
+      file.content_type === "text/markdown" ||
       file.content_type.startsWith("image/")
     ) {
       const pages: string[] = [];

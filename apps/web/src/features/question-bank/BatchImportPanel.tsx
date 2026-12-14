@@ -437,7 +437,7 @@ export function BatchImportPanel({
     <section className="panel">
       <div className="section-head">
         <div>
-          <h2>批量导入题库（Word / PDF / 图片）</h2>
+          <h2>批量导入题库（Markdown / Word / PDF / 图片）</h2>
           <p className="muted text-small" style={{ margin: 0 }}>
             自动跨页拆题、配对卷尾答案并查重；所有候选题审核发布后才会对学生可见并同步至向量知识库。
           </p>

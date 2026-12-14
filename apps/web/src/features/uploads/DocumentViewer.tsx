@@ -18,7 +18,7 @@ export function DocumentViewer({
   const [url, setUrl] = useState(""),
     [error, setError] = useState(""),
     [zoom, setZoom] = useState(0.8),
-    [kind, setKind] = useState<"pdf" | "docx" | "image">("pdf");
+    [kind, setKind] = useState<"pdf" | "docx" | "markdown" | "image">("pdf");
   useEffect(() => {
     if (!fileId) return;
     let alive = true;
@@ -34,7 +34,9 @@ export function DocumentViewer({
           setKind(
             r.contentType?.includes("wordprocessingml")
               ? "docx"
-              : (r.contentType?.includes("pdf") ?? true)
+              : r.contentType === "text/markdown"
+                ? "markdown"
+                : (r.contentType?.includes("pdf") ?? true)
                 ? "pdf"
                 : "image",
           );
@@ -77,6 +79,10 @@ export function DocumentViewer({
           ) : kind === "docx" ? (
             <StatusPanel title="Word (.docx) 原始文档">
               浏览器暂不支持页内直接预览 Word 文档，可点击下方链接下载后核对原件。
+            </StatusPanel>
+          ) : kind === "markdown" ? (
+            <StatusPanel title="Markdown 原始文档">
+              可在新页面打开或下载原件，核对题干和公式。
             </StatusPanel>
           ) : kind === "pdf" ? (
             <iframe
@@ -144,7 +150,7 @@ export function DocumentViewer({
           {url && (
             <a
               className="text-link document-open"
-              href={`${url}#page=${pageIndex + 1}`}
+              href={kind === "pdf" ? `${url}#page=${pageIndex + 1}` : url}
               target="_blank"
               rel="noopener noreferrer"
             >

@@ -23,6 +23,7 @@ export const REPARSE_SUBMITTED =
 export function knowledgeParseError(code?: string | null): string {
   const reasons: Record<string, string> = {
     MODEL_NOT_CONFIGURED: "尚未配置模型，暂时无法解析知识点。",
+    INVALID_MARKDOWN: "Markdown 必须是非空的 UTF-8 文本，请检查文件后重新上传。",
     INVALID_KNOWLEDGE_RUN: "解析任务已失效，请重新发起解析。",
     INVALID_KNOWLEDGE_SOURCE:
       "资料文件尚未就绪或无法读取，请重新上传后解析。",

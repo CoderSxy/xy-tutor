@@ -29,6 +29,7 @@ type SourceFileRow = {
 };
 
 const RUN_ERROR_CODES = new Set([
+  "INVALID_MARKDOWN",
   "PDF_PAGE_LIMIT",
   "OCR_PAGE_LIMIT",
   "FILE_SIZE_LIMIT",

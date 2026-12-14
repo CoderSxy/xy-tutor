@@ -1,3 +1,12 @@
+import { MAX_SOURCE_IMAGE_BYTES } from "../../packages/contracts/src/conversation-images.js";
+import { JobQueue } from "../../apps/server/src/jobs/queue.js";
+import { materialHandler } from "../../apps/server/src/jobs/material-job.js";
+import { MaterialService } from "../../apps/server/src/modules/materials/service.js";
+import {
+  QuestionBankImportService,
+  questionBankImportHandler,
+  QUESTION_BANK_IMPORT_JOB,
+} from "../../apps/server/src/modules/question-bank/imports.js";
 import { createCanvas } from "@napi-rs/canvas";
 import { it, expect } from "vitest";
 import { withTestDb } from "../helpers/database.js";
@@ -161,7 +170,7 @@ it("accepts conversation images only from the owning student and records their s
     await expect(
       f.uploads.create(f.scope.actor, {
         ...input,
-        size: 15 * 1024 ** 2 + 1,
+        size: MAX_SOURCE_IMAGE_BYTES + 1,
       }),
     ).rejects.toMatchObject({ code: "VALIDATION" });
 
@@ -196,7 +205,9 @@ it("accepts conversation images only from the owning student and records their s
       height: 480,
       conversation_id: task.conversationId,
     });
-    expect(await f.uploads.getDownload(f.scope.actor, grant.fileId)).toMatchObject({
+    expect(
+      await f.uploads.getDownload(f.scope.actor, grant.fileId),
+    ).toMatchObject({
       contentType: "image/png",
       expiresAt: expect.any(String),
     });
@@ -238,4 +249,61 @@ it("accepts textbook PDFs below 50MiB but rejects 50MiB and keeps student PDFs a
         },
       ),
     ).rejects.toMatchObject({ code: "VALIDATION" });
+  }));
+
+it("accepts Markdown on knowledge, student material and question bank upload paths", async () =>
+  withTestDb(async (db) => {
+    const f = await catalogFixture(db);
+    const bytes = Buffer.from("1. 计算 $1/x^2$。\n2. 求 $x^2$ 的值。");
+    const jobs = new JobQueue(db);
+    const signal = AbortSignal.timeout(5000);
+    for (const purpose of [
+      "knowledge_source",
+      "student_material",
+      "question_bank_import",
+    ] as const) {
+      const student = purpose === "student_material";
+      const actor = student ? f.scope.actor : f.admin;
+      const grant = await f.uploads.create(actor, {
+        purpose,
+        ...(student ? { studentId: f.scope.studentId } : {}),
+        name: "分式.markdown",
+        contentType: "text/markdown",
+        size: bytes.length,
+      });
+      f.store.put(grant.key, {
+        size: bytes.length,
+        contentType: "text/markdown; charset=utf-8",
+        prefix: bytes,
+      });
+      await f.uploads.complete(actor, grant.fileId);
+      expect(await f.uploads.getDownload(actor, grant.fileId)).toMatchObject({
+        contentType: "text/markdown",
+      });
+      if (purpose === "student_material") {
+        const materials = new MaterialService(db, f.auth, f.uploads, f.catalog);
+        const material = await materials.create(f.scope, {
+          fileId: grant.fileId,
+          type: "mistake",
+        });
+        const job = await jobs.claim("test", new Date(), ["material.parse"]);
+        expect(job).not.toBeNull();
+        await materialHandler(materials)(job!, signal);
+        const detail = await materials.getExtraction(f.scope, material.id);
+        expect(detail.payload?.questions.map((q) => q.stem)).toEqual([
+          "1. 计算 $1/x^2$。",
+          "2. 求 $x^2$ 的值。",
+        ]);
+      }
+      if (purpose === "question_bank_import") {
+        const imports = new QuestionBankImportService(db, jobs);
+        const entry = await imports.create(actor, { fileId: grant.fileId });
+        const job = await jobs.claim("test", new Date(), [
+          QUESTION_BANK_IMPORT_JOB,
+        ]);
+        expect(job).not.toBeNull();
+        await questionBankImportHandler(imports, f.uploads)(job!, signal);
+        expect((await imports.get(actor, entry.id)).items).toHaveLength(2);
+      }
+    }
   }));

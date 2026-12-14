@@ -65,6 +65,7 @@ export function materialHandler(
       signal,
       ocr,
     })) {
+      if (page.text.length > 200000) throw new PermanentJobError("PARSE_OUTPUT_LIMIT");
       pages.push({
         pdfPageIndex: page.pdfPageIndex,
         text: page.text,
