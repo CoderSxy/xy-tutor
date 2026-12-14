@@ -1,0 +1,55 @@
+tests/e2e/admin-knowledge-ai-review.spec.ts
+  s_5cdb11ce3b1c76::t_cd35eddc918c88 81-83,95-102,113-121,124-137,140-146,154-157,174-177
+  s_5cdb11ce3b1c76::t_ecb7bdc9abb287 80,84-92,103-112,122-123,138-139,147,151-153,158-170,178-182
+  s_5cdb11ce3b1c76::t_39f7739d7f91de 93-94,148-150,171-173
+packages/db/migrations/meta/_journal.json
+  s_5cdb11ce3b1c76::t_27ed1e60932847 277-283
+packages/db/migrations/0039_knowledge_review_invalidation.sql
+  s_5cdb11ce3b1c76::t_27ed1e60932847 1-4
+apps/web/src/features/knowledge-base/api.ts
+  s_5cdb11ce3b1c76::t_0e89d8a33bebd9 27-29
+apps/web/src/routes/admin/Knowledge.tsx
+  s_5cdb11ce3b1c76::t_1e14472e424d82 34-38,48-49,76-77,81-82,392,397-401,405-407,412,416-418,421,427-428,437-439,443-446
+  s_5cdb11ce3b1c76::t_cd35eddc918c88 78-80,83-86,393-395,402-404,408-411,413-415,419-420,422-426,429-436,440-442
+apps/server/src/modules/knowledge-base/service.ts
+  s_5cdb11ce3b1c76::t_debe874a6588cd 584-589,598
+  s_5cdb11ce3b1c76::t_cd35eddc918c88 582-583
+  s_5cdb11ce3b1c76::t_27ed1e60932847 512,546-554
+apps/web/src/routes/admin/KnowledgeReview.tsx
+  s_5cdb11ce3b1c76::t_cd35eddc918c88 43-48,76-85,106-108,306-312,316-321,327-334,358-361,399-403,406-413
+  s_5cdb11ce3b1c76::t_0e89d8a33bebd9 31-33,36-41,56-57,75,86,110-118,144-146,153,158,166,182-183,280,314-315,322,324,326,335-337,343,357,382,397-398,404-405,414-416
+  s_5cdb11ce3b1c76::t_91152923e3d457 417
+packages/contracts/src/knowledge-review.ts
+  s_5cdb11ce3b1c76::t_27ed1e60932847 52
+apps/web/src/features/knowledge-base/AiReviewControls.tsx
+  s_5cdb11ce3b1c76::t_debe874a6588cd 116,170-171
+tests/integration/knowledge-ai-review.test.ts
+  s_5cdb11ce3b1c76::t_cd35eddc918c88 57-60,63-72,74-76,83-86,89-92,94-96,108-115,119-121,123-126,130-134,136-138,146-154,157-159,161-167,172-175,177-188,190-193,195-198,202-204
+  s_5cdb11ce3b1c76::t_a8949fd0ad3a38 15,22,40,52-56,61-62,73,77-82,87-88,93,97-103,141-145,155-156,160,168-171,176,189,194,199-201,205-206
+  s_5cdb11ce3b1c76::t_39f7739d7f91de 104-107,116-118,122,127-129,135,139-140
+  s_5cdb11ce3b1c76::t_40370978fb23af 207
+apps/server/src/modules/knowledge-base/routes.ts
+  s_5cdb11ce3b1c76::t_27ed1e60932847 70-77
+  s_5cdb11ce3b1c76::t_cd35eddc918c88 79-84
+apps/server/src/modules/knowledge-base/ai-review.ts
+  s_5cdb11ce3b1c76::t_517c5d438bfd78 21-22,26,38-39,122,168-173,406,412-414,422,450-452,456-476,481-483,488-512,532-534,536,568,579,581,620,624,626,654
+  s_5cdb11ce3b1c76::t_cd35eddc918c88 415-421,453-455,477-480,484-487,656-661,673-675
+apps/server/src/app.ts
+  s_5cdb11ce3b1c76::t_517c5d438bfd78 200-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "029f6817bfe0abfb0f77f8af8ca26e1bae5847d3",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
