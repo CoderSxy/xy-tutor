@@ -1,0 +1,44 @@
+tests/unit/question-bank-import.test.ts
+  s_5cdb11ce3b1c76::t_9bb35bfc4c4e5e 68-75,89
+  s_5cdb11ce3b1c76::t_f4eaa3e1399e26 12-17,27-29,67,76-88
+apps/server/src/jobs/material-job.ts
+  s_5cdb11ce3b1c76::t_0acd942d3742bf 68
+apps/server/src/jobs/parsers/pdf-process.ts
+  s_5cdb11ce3b1c76::t_90047ca410e845 2-3,20,64-76
+apps/server/src/modules/knowledge-base/parser.ts
+  s_5cdb11ce3b1c76::t_5d65d17e159bd6 127,133
+apps/server/src/modules/question-bank/docx-parser.ts
+  s_5cdb11ce3b1c76::t_1215af76ebde49 268
+apps/server/src/modules/uploads/service.ts
+  s_5cdb11ce3b1c76::t_d9d30da1c890c1 3,99-100,102,123
+apps/web/src/features/knowledge-base/status.ts
+  s_5cdb11ce3b1c76::t_c7784eefae1414 26
+apps/web/src/features/question-bank/BatchImportPanel.tsx
+  s_5cdb11ce3b1c76::t_462b06b8330c16 440
+apps/web/src/features/uploads/DocumentViewer.tsx
+  s_5cdb11ce3b1c76::t_bb40666f8d1f66 21,37-39,83-86,153
+apps/web/src/features/uploads/UploadInput.tsx
+  s_5cdb11ce3b1c76::t_ac1725a634b98d 3,21,24-29,37-39,94,96,105,109,121,156,248,251,368,372,375-376,390,393,395-396
+packages/contracts/src/file-limits.ts
+  s_5cdb11ce3b1c76::t_e11aaa38d7ee23 4-5,7,34
+tests/integration/uploads.test.ts
+  s_5cdb11ce3b1c76::t_e068bc748ad58b 1-9,173,208-210,253-309
+apps/server/src/jobs/knowledge-parse-job.ts
+  s_5cdb11ce3b1c76::t_b022216497e65b 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2aced168d9e75fc3d6ecb001460d554ee17dea55",
+  "prompts": {},
+  "sessions": {
+    "s_5cdb11ce3b1c76": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2212b-591c-7be2-b4d1-5d877f292f73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "sxy <545231960@qq.com>"
+    }
+  }
+}
