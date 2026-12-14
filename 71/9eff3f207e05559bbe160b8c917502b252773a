@@ -1,0 +1,86 @@
+apps/server/src/app.ts
+  h_d083fb1648bfd3 1,200-203,207,443,476
+apps/server/src/jobs/knowledge-parse-job.ts
+  h_d083fb1648bfd3 1,32,74-78,138,159-162,228-234,236-253,269,281
+apps/server/src/jobs/material-job.ts
+  h_d083fb1648bfd3 68
+apps/server/src/jobs/parsers/pdf-process.ts
+  h_d083fb1648bfd3 2-3,20,64-76
+apps/server/src/jobs/queue.ts
+  h_d083fb1648bfd3 3-6,44-47,86-109,157-162
+apps/server/src/modules/knowledge-base/ai-review.ts
+  h_d083fb1648bfd3 1-705
+apps/server/src/modules/knowledge-base/parser.ts
+  h_d083fb1648bfd3 127,133
+apps/server/src/modules/knowledge-base/routes.ts
+  h_d083fb1648bfd3 1,20,69-79,81-130
+apps/server/src/modules/knowledge-base/service.ts
+  h_d083fb1648bfd3 1-5,45-47,67,131-134,224-226,316,328,332,340-345,349,354-356,508-513,527-554,560-567,582-589,595-599,609-613,618-629,635-639,641-645
+apps/server/src/modules/question-bank/docx-parser.ts
+  h_d083fb1648bfd3 268
+apps/server/src/modules/uploads/service.ts
+  h_d083fb1648bfd3 3,99-100,102,123
+apps/web/src/App.tsx
+  h_d083fb1648bfd3 1,76-77
+apps/web/src/features/knowledge-base/AiReviewControls.tsx
+  h_d083fb1648bfd3 1-269
+apps/web/src/features/knowledge-base/api.ts
+  h_d083fb1648bfd3 17-18,23-24,27-29
+apps/web/src/features/knowledge-base/status.ts
+  h_d083fb1648bfd3 26
+apps/web/src/features/question-bank/BatchImportPanel.tsx
+  h_d083fb1648bfd3 440
+apps/web/src/features/uploads/DocumentViewer.tsx
+  h_d083fb1648bfd3 21,37-39,83-86,153
+apps/web/src/features/uploads/UploadInput.tsx
+  h_d083fb1648bfd3 3,21,24-29,37-39,94,96,105,109,121,156,248,251,368,372,375-376,390,393,395-396
+apps/web/src/routes/admin/Knowledge.tsx
+  h_d083fb1648bfd3 1-8,34-38,43-50,69-72,74-86,123,178,180-181,302-309,361,364-367,373,376-446,451,478-494,513,522-543,643,648,653-670
+apps/web/src/routes/admin/KnowledgeReview.tsx
+  h_d083fb1648bfd3 1-7,31-33,36-41,43-50,56-58,67,72,75-86,106-108,110-118,144-146,149-156,158-159,166,182-183,280-343,353,357-361,368,382,397-417
+apps/web/src/routes/admin/KnowledgeReviewRuns.tsx
+  h_d083fb1648bfd3 1-226
+apps/web/src/styles/global.css
+  h_d083fb1648bfd3 1207-1214
+docs/superpowers/plans/2026-12-14-knowledge-ai-batch-review.md
+  h_d083fb1648bfd3 1-89
+packages/contracts/src/file-limits.ts
+  h_d083fb1648bfd3 4-5,7,34
+packages/contracts/src/knowledge-base.ts
+  h_d083fb1648bfd3 1,38-40,88
+packages/contracts/src/knowledge-review.ts
+  h_d083fb1648bfd3 1-61
+packages/db/migrations/0038_knowledge_ai_review.sql
+  h_d083fb1648bfd3 1-46
+packages/db/migrations/0039_knowledge_review_invalidation.sql
+  h_d083fb1648bfd3 1-4
+packages/db/migrations/meta/_journal.json
+  h_d083fb1648bfd3 270-283,286
+packages/db/src/schema/knowledge-base.ts
+  h_d083fb1648bfd3 3,60-61,125-126
+packages/db/src/schema/knowledge-review.ts
+  h_d083fb1648bfd3 1-81
+tests/e2e/admin-knowledge-ai-review.spec.ts
+  h_d083fb1648bfd3 1-182
+tests/e2e/admin-knowledge.spec.ts
+  h_d083fb1648bfd3 20-21,45-47,76,111-136,141-142,193,196,209-221,224-227,288
+tests/integration/knowledge-ai-review.test.ts
+  h_d083fb1648bfd3 1-463
+tests/integration/uploads.test.ts
+  h_d083fb1648bfd3 1-9,173,208-210,253-309
+tests/unit/knowledge-ai-review.test.ts
+  h_d083fb1648bfd3 1-28
+tests/unit/question-bank-import.test.ts
+  h_d083fb1648bfd3 12-17,27-29,67-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "719eff3f207e05559bbe160b8c917502b252773a",
+  "prompts": {},
+  "humans": {
+    "h_d083fb1648bfd3": {
+      "author": "sxy <545231960@qq.com>"
+    }
+  }
+}
