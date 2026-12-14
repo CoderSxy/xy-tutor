@@ -509,6 +509,7 @@ export class KnowledgeBaseService {
     actor: Actor,
     ids: string[],
     note?: string,
+    expectedAiPass: Record<string, string> = {},
   ): Promise<KnowledgeItemDTO[]> {
     requireAdmin(actor);
     const unique = [...new Set(ids)];
@@ -542,6 +543,15 @@ export class KnowledgeBaseService {
       const decisionById = new Map(
         decisions.rows.map((decision) => [decision.id, decision]),
       );
+      for (const [id, runId] of Object.entries(expectedAiPass)) {
+        const decision = decisionById.get(id);
+        if (decision?.aiStatus !== "pass" || decision.aiRunId !== runId)
+          throw new AppError(
+            "CONFLICT",
+            409,
+            "所选知识点的审核结论或内容已变更，请刷新后重新选择。也可逐条核对后手动选择发布。",
+          );
+      }
       const byId = new Map(rows.map((row) => [row.id, row]));
       const replaced = new Set<string>();
       const published: KnowledgeItemDTO[] = [];
@@ -569,6 +579,14 @@ export class KnowledgeBaseService {
               ],
             )
           ).rows[0]!;
+          const matchesReviewedDocument =
+            candidate.document !== null || updated.document === null;
+          if (expectedAiPass[id] && !matchesReviewedDocument)
+            throw new AppError(
+              "CONFLICT",
+              409,
+              "此修订会保留原发布正文，请核对合并后的内容后手动选择发布。",
+            );
           await tx.query(
             "UPDATE knowledge_items SET status='discarded',updated_at=now() WHERE id=$1",
             [candidate.id],
@@ -577,9 +595,7 @@ export class KnowledgeBaseService {
           updated.current_version_id = await this.publishVersion(
             tx,
             targetId,
-            candidate.document !== null || updated.document === null
-              ? reviewed
-              : undefined,
+            matchesReviewedDocument ? reviewed : undefined,
           );
           published.push(itemDTO(updated));
           continue;

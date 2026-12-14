@@ -31,6 +31,11 @@ import {
 } from "../../features/knowledge-base/status";
 
 type BatchList = { items: KnowledgeBatchDTO[]; total: number };
+const batchPageSize = 10;
+
+function batchLabel(batch: KnowledgeBatchDTO) {
+  return batch.files[0]?.name ?? new Date(batch.createdAt).toLocaleString();
+}
 
 export function Knowledge() {
   const a = useAuth();
@@ -40,6 +45,8 @@ export function Knowledge() {
   const [offset, setOffset] = useState(0);
   const [reviewIds, setReviewIds] = useState<string[]>([]);
   const [batchFilter, setBatchFilter] = useState("");
+  const [batchFilterLabel, setBatchFilterLabel] = useState("");
+  const [batchOffset, setBatchOffset] = useState(0);
   const pageSize = 30;
   const [writing, setWriting] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -66,7 +73,17 @@ export function Knowledge() {
   });
   const review = useStartKnowledgeReview(items.reload);
   useReviewPolling(items.data?.items, items.reload);
-  const batches = useRemote<BatchList>("/api/admin/knowledge/batches?limit=10");
+  const batchListUrl = `/api/admin/knowledge/batches?limit=${batchPageSize}`;
+  const batches = useRemote<BatchList>(batchListUrl);
+  const olderBatchUrl = batchOffset
+    ? `${batchListUrl}&offset=${batchOffset}`
+    : null;
+  const olderBatches = useRemote<BatchList>(olderBatchUrl);
+  const batchChoices = batchOffset
+    ? olderBatches.forPath === olderBatchUrl
+      ? (olderBatches.data?.items ?? [])
+      : []
+    : (batches.data?.items ?? []);
 
   useEffect(() => {
     if (
@@ -372,23 +389,61 @@ export function Knowledge() {
                 ))}
               </Select>
             </Field>
-            <Field label="资料批次">
-              <Select
-                value={batchFilter}
-                onChange={(e) => {
-                  setOffset(0);
-                  setBatchFilter(e.target.value);
-                }}
+            <div className="form-stack">
+              <Field
+                label="资料批次"
+                error={batchOffset ? olderBatches.error : undefined}
               >
-                <option value="">全部</option>
-                {batches.data?.items.map((batch) => (
-                  <option key={batch.id} value={batch.id}>
-                    {batch.files[0]?.name ??
-                      new Date(batch.createdAt).toLocaleString()}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+                <Select
+                  value={batchFilter}
+                  onChange={(e) => {
+                    setOffset(0);
+                    setBatchFilter(e.target.value);
+                    setBatchFilterLabel(
+                      e.target.selectedOptions[0]?.text ?? "",
+                    );
+                  }}
+                >
+                  <option value="">全部</option>
+                  {batchFilter &&
+                    !batchChoices.some(({ id }) => id === batchFilter) && (
+                      <option value={batchFilter}>{batchFilterLabel}</option>
+                    )}
+                  {batchChoices.map((batch) => (
+                    <option key={batch.id} value={batch.id}>
+                      {batchLabel(batch)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {(batchOffset > 0 ||
+                (batches.data?.total ?? 0) > batchPageSize) && (
+                <div className="row-actions">
+                  <Button
+                    variant="ghost"
+                    disabled={!batchOffset}
+                    onClick={() => setBatchOffset(batchOffset - batchPageSize)}
+                  >
+                    较新的资料批次
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={
+                      olderBatches.loading ||
+                      batchOffset + batchPageSize >= (batches.data?.total ?? 0)
+                    }
+                    onClick={() => setBatchOffset(batchOffset + batchPageSize)}
+                  >
+                    较早的资料批次
+                  </Button>
+                  {batchOffset > 0 && olderBatches.error && (
+                    <Button variant="ghost" onClick={olderBatches.reload}>
+                      重新读取批次
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
             <form
               className="row-actions"
               onSubmit={(e) => {

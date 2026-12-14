@@ -67,10 +67,21 @@ export function registerKnowledgeBase(
     ),
   );
   app.post("/api/admin/knowledge/items/publish", async (req) => {
-    const { ids, note } = itemIdsInput
-      .extend({ note: z.string().trim().max(600).optional() })
+    const { ids, note, expectedAiPass } = itemIdsInput
+      .extend({
+        note: z.string().trim().max(600).optional(),
+        expectedAiPass: z.record(z.uuid(), z.uuid()).optional(),
+      })
+      .refine(({ ids, expectedAiPass }) =>
+        Object.keys(expectedAiPass ?? {}).every((id) => ids.includes(id)),
+      )
       .parse(req.body);
-    return service.publishItems(requireSession(req).actor, ids, note);
+    return service.publishItems(
+      requireSession(req).actor,
+      ids,
+      note,
+      expectedAiPass,
+    );
   });
   if (aiReview) {
     const base = "/api/admin/knowledge";

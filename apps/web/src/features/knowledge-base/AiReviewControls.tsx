@@ -113,6 +113,7 @@ const phaseLabels: Record<KnowledgeReviewEvent["phase"], string> = {
   recheck: "修复后重审",
   adopt: "人工采纳修复",
   error: "执行失败",
+  invalidate: "内容变更",
 };
 
 export function ReviewHistory({
@@ -166,7 +167,8 @@ export function ReviewHistory({
       {events.map((event) => (
         <article key={event.id}>
           <strong>
-            {phaseLabels[event.phase]} · {aiLabels[event.status]}
+            {phaseLabels[event.phase]}
+            {event.phase !== "adopt" && ` · ${aiLabels[event.status]}`}
           </strong>
           <p className="muted">
             {new Date(event.createdAt).toLocaleString()}{" "}

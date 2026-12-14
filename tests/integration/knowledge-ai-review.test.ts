@@ -12,14 +12,14 @@ import { JobQueue } from "../../apps/server/src/jobs/queue.js";
 import { parseKnowledgeRun } from "../../apps/server/src/jobs/knowledge-parse-job.js";
 
 async function fixtures(db: Parameters<Parameters<typeof withTestDb>[0]>[0]) {
-  const { admin, scope, uploads } = await catalogFixture(db);
+  const { admin, scope, uploads, store } = await catalogFixture(db);
   const complete = vi.fn<(_: unknown) => Promise<{ text: string }>>();
   const gateway = {
     runtime: { model: { id: "fixture-model" } },
     complete,
   } as unknown as ModelGateway;
   const queue = new JobQueue(db);
-  const review = new KnowledgeAiReviewService(db, gateway);
+  const review = new KnowledgeAiReviewService(db, gateway, { store });
   const knowledge = new KnowledgeBaseService(db, queue, true);
   const draft = (summary = "分母相同再相加") =>
     knowledge.createDraft(admin, { title: "分数加法", summary });
@@ -37,6 +37,7 @@ async function fixtures(db: Parameters<Parameters<typeof withTestDb>[0]>[0]) {
     admin,
     scope,
     uploads,
+    store,
     review,
     knowledge,
     gateway,
@@ -47,6 +48,162 @@ async function fixtures(db: Parameters<Parameters<typeof withTestDb>[0]>[0]) {
     execute,
   };
 }
+
+it("rejects changed drafts selected by AI verdict and preserves explicit human publication", async () =>
+  withTestDb(async (db) => {
+    const f = await fixtures(db);
+    const item = await f.draft();
+    f.complete.mockResolvedValue({ text: '{"verdict":"pass","issues":[]}' });
+    const run = await f.review.create(f.admin, {
+      itemIds: [item.id],
+      requestKey: randomUUID(),
+    });
+    await f.execute();
+    const selected = { [item.id]: run.id };
+    await f.knowledge.updateItem(f.admin, item.id, {
+      title: item.title,
+      summary: "先通分",
+    });
+    await expect(
+      f.knowledge.publishItems(f.admin, [item.id], undefined, selected),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(f.knowledge.readPublished(item.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await f.knowledge.publishItems(f.admin, [item.id]);
+    expect(await f.knowledge.readPublished(item.id)).toMatchObject({
+      summary: "先通分",
+    });
+  }));
+
+it("records a distinct stale event when the draft changes before the repair phase", async () =>
+  withTestDb(async (db) => {
+    const f = await fixtures(db);
+    const item = await f.draft("计算 $1/x");
+    const run = await f.review.create(f.admin, {
+      itemIds: [item.id],
+      requestKey: randomUUID(),
+    });
+    f.complete.mockResolvedValue({ text: '{"verdict":"pass","issues":[]}' });
+    await f.execute();
+    await f.knowledge.updateItem(f.admin, item.id, {
+      title: item.title,
+      summary: "计算 $1/y$",
+    });
+    await f.execute();
+    expect(await f.review.get(f.admin, run.id)).toMatchObject({
+      outcomes: { stale: 1 },
+    });
+    expect(await f.review.history(f.admin, item.id)).toMatchObject([
+      { phase: "invalidate", status: "stale" },
+      { phase: "review", status: "fail" },
+    ]);
+    expect(f.complete).toHaveBeenCalledTimes(1);
+  }));
+
+it("requires human confirmation when a replacement would publish an unreviewed inherited document", async () =>
+  withTestDb(async (db) => {
+    const f = await fixtures(db);
+    const original = await f.knowledge.createDraft(f.admin, {
+      title: "分数",
+      summary: "原总结",
+      document: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "原正文" }] },
+        ],
+      },
+    });
+    const [published] = await f.knowledge.publishItems(f.admin, [original.id]);
+    const replacement = await f.knowledge.createDraft(f.admin, {
+      title: "分数",
+      summary: "新总结",
+      replacesItemId: original.id,
+      baseVersionId: published!.versionId,
+    });
+    const run = await f.review.create(f.admin, {
+      itemIds: [replacement.id],
+      requestKey: randomUUID(),
+    });
+    f.complete.mockResolvedValue({ text: '{"verdict":"pass","issues":[]}' });
+    await f.execute();
+    await expect(
+      f.knowledge.publishItems(f.admin, [replacement.id], undefined, {
+        [replacement.id]: run.id,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    await f.knowledge.publishItems(f.admin, [replacement.id]);
+    expect(await f.knowledge.readPublished(original.id)).toMatchObject({
+      summary: "新总结",
+    });
+  }));
+
+it("recovers historical file evidence and sends unreadable source-backed items to human review", async () =>
+  withTestDb(async (db) => {
+    const f = await fixtures(db);
+    const source = Buffer.from("分母相同，分子直接相加。");
+    const file = await f.uploads.create(f.admin, {
+      purpose: "knowledge_source",
+      name: "分数.txt",
+      size: source.length,
+      contentType: "text/plain",
+    });
+    f.store.put(file.key, {
+      size: source.length,
+      contentType: "text/plain",
+      prefix: source,
+    });
+    await f.uploads.complete(f.admin, file.fileId);
+    const batch = await f.knowledge.createBatch(f.admin, {
+      fileIds: [file.fileId],
+    });
+    const parseRunId = batch.latestRun!.id;
+    await db.pool.query(
+      "UPDATE knowledge_parse_runs SET status='succeeded' WHERE id=$1",
+      [parseRunId],
+    );
+    const {
+      rows: [item],
+    } = await db.pool.query<{ id: string }>(
+      "INSERT INTO knowledge_items(batch_id,parse_run_id,title,summary,status) VALUES($1,$2,'分数','同分母相加','pending_review') RETURNING id",
+      [batch.id, parseRunId],
+    );
+    f.complete.mockResolvedValue({ text: '{"verdict":"pass","issues":[]}' });
+    await f.review.create(f.admin, {
+      itemIds: [item!.id],
+      requestKey: randomUUID(),
+    });
+    await f.execute();
+    expect(f.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: expect.objectContaining({
+          messages: [
+            expect.objectContaining({
+              content: expect.stringContaining(source.toString()),
+            }),
+          ],
+        }),
+      }),
+      expect.any(AbortSignal),
+    );
+
+    await db.pool.query(
+      "UPDATE knowledge_parse_runs SET review_source_text=NULL WHERE id=$1",
+      [parseRunId],
+    );
+    const withoutStore = new KnowledgeAiReviewService(db, f.gateway);
+    const second = await withoutStore.create(f.admin, {
+      itemIds: [item!.id],
+      requestKey: randomUUID(),
+    });
+    const job = await f.claim();
+    await withoutStore.execute(job, new AbortController().signal);
+    await f.queue.finish(job.id, job.leaseToken, {});
+    expect(await withoutStore.get(f.admin, second.id)).toMatchObject({
+      outcomes: { needs_human: 1 },
+    });
+    expect(f.complete).toHaveBeenCalledTimes(1);
+  }));
 
 it("leaves publication to administrators and invalidates old content reviews", async () =>
   withTestDb(async (db) => {

@@ -18,9 +18,12 @@ import {
   type Database,
 } from "../../../../../packages/db/src/client.js";
 import type { ModelGateway } from "../../agent/provider.js";
+import type { FileStore } from "../../infra/oss.js";
+import type { OcrProvider } from "../../jobs/parsers/ocr.js";
 import { enqueueJob, type Job } from "../../jobs/queue.js";
 import { parseModelJson } from "../learning/practice.js";
 import { requireAdmin } from "../auth/policy.js";
+import { extractBatchText } from "./parser.js";
 
 export const KNOWLEDGE_REVIEW_JOB = "knowledge.ai-review";
 type Content = {
@@ -32,6 +35,8 @@ type Target = {
   item_id: string;
   snapshot: Content;
   source_text: string | null;
+  source_batch_id: string | null;
+  source_parse_run_id: string | null;
 };
 type ActiveRun = {
   id: string;
@@ -114,6 +119,7 @@ export class KnowledgeAiReviewService {
   constructor(
     readonly db: Database,
     private gateway?: ModelGateway,
+    private evidence: { store?: FileStore; ocr?: OcrProvider } = {},
   ) {}
 
   async create(actor: Actor, input: unknown, autoRepair = true) {
@@ -159,9 +165,12 @@ export class KnowledgeAiReviewService {
     const ids = listed ? [...new Set(scope.itemIds)] : [];
     const result = await tx.query(
       `INSERT INTO knowledge_review_targets(run_id,item_id,snapshot,source_text)
-       SELECT $1,i.id,${knowledgeSnapshot("i")},left(coalesce(p.review_source_text,b.text_content),12000)
-       FROM knowledge_items i LEFT JOIN knowledge_batches b ON b.id=i.batch_id
-       LEFT JOIN knowledge_parse_runs p ON p.id=i.parse_run_id
+       SELECT $1,i.id,${knowledgeSnapshot("i")},left(coalesce(p.review_source_text,
+         CASE WHEN NOT EXISTS (SELECT 1 FROM knowledge_batch_files WHERE batch_id=b.id)
+           THEN b.text_content END),12000)
+       FROM knowledge_items i LEFT JOIN knowledge_items parent ON parent.id=i.replaces_item_id
+       LEFT JOIN knowledge_batches b ON b.id=coalesce(i.batch_id,parent.batch_id)
+       LEFT JOIN knowledge_parse_runs p ON p.id=coalesce(i.parse_run_id,parent.parse_run_id)
        WHERE ${
          listed
            ? "i.id=ANY($2::uuid[]) AND i.status IN ('pending_review','published')"
@@ -394,11 +403,23 @@ export class KnowledgeAiReviewService {
     content: Content,
     source: string | null,
     signal: AbortSignal,
+    requiresSource: boolean,
   ): Promise<{
     status: "pass" | "fail" | "needs_human";
     issues: ReviewIssue[];
   }> {
     const local = inspectKnowledge(content);
+    if (requiresSource && !source)
+      return {
+        status: "needs_human",
+        issues: [
+          ...local,
+          {
+            code: "missing_source",
+            detail: "无法读取该条目的原始资料，请人工核对。",
+          },
+        ],
+      };
     if (JSON.stringify(content).length > 24000)
       return {
         status: "needs_human",
@@ -426,6 +447,69 @@ export class KnowledgeAiReviewService {
     return { status, issues } as const;
   }
 
+  private async sourceFor(target: Target, signal: AbortSignal) {
+    if (target.source_text?.trim() || !target.source_batch_id)
+      return target.source_text || null;
+    const {
+      rows: [batch],
+    } = await this.db.pool.query<{
+      text: string | null;
+      cached: string | null;
+    }>(
+      `SELECT b.text_content AS text,p.review_source_text AS cached
+       FROM knowledge_batches b LEFT JOIN knowledge_parse_runs p ON p.id=$2 AND p.batch_id=b.id
+       WHERE b.id=$1`,
+      [target.source_batch_id, target.source_parse_run_id],
+    );
+    if (!batch) return null;
+    if (batch.cached !== null) return batch.cached || null;
+    const { rows: files } = await this.db.pool.query<{
+      content_type: string;
+      object_key: string;
+      status: string;
+    }>(
+      `SELECT f.content_type,f.object_key,f.status
+       FROM knowledge_batch_files bf JOIN files f ON f.id=bf.file_id
+       WHERE bf.batch_id=$1 ORDER BY bf.position`,
+      [target.source_batch_id],
+    );
+    const { store, ocr } = this.evidence;
+    if (
+      files.length &&
+      (!store || files.some((file) => file.status !== "ready"))
+    )
+      return null;
+    let source: string;
+    try {
+      const extractionSignal = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(60000),
+      ]);
+      const { text } = await extractBatchText(
+        { textContent: batch.text, files },
+        {
+          read: (key) => {
+            extractionSignal.throwIfAborted();
+            return store!.read(key);
+          },
+          signal: extractionSignal,
+          ocr,
+        },
+      );
+      extractionSignal.throwIfAborted();
+      source = text.trim().slice(0, 12000);
+    } catch {
+      signal.throwIfAborted();
+      return null;
+    }
+    if (target.source_parse_run_id)
+      await this.db.pool.query(
+        "UPDATE knowledge_parse_runs SET review_source_text=$2 WHERE id=$1 AND review_source_text IS NULL",
+        [target.source_parse_run_id, source],
+      );
+    return source || null;
+  }
+
   async execute(job: Job, signal: AbortSignal) {
     const { runId, sequence } = z
       .object({ runId: z.uuid(), sequence: z.number().int() })
@@ -445,8 +529,11 @@ export class KnowledgeAiReviewService {
       const {
         rows: [target],
       } = await tx.query<Target & { current: boolean }>(
-        `SELECT t.*,t.snapshot=${knowledgeSnapshot("i")} AS current
+        `SELECT t.*,t.snapshot=${knowledgeSnapshot("i")} AS current,
+                coalesce(i.batch_id,parent.batch_id) AS source_batch_id,
+                coalesce(i.parse_run_id,parent.parse_run_id) AS source_parse_run_id
          FROM knowledge_review_targets t JOIN knowledge_items i ON i.id=t.item_id
+         LEFT JOIN knowledge_items parent ON parent.id=i.replaces_item_id
          WHERE t.run_id=$1 AND t.status IN ('queued','running','repair_pending')
          ORDER BY (t.status='queued'),t.item_id LIMIT 1`,
         [runId],
@@ -478,7 +565,7 @@ export class KnowledgeAiReviewService {
     const { run, target, events } = work;
     const initial = events.find((e) => e.phase === "review");
     const repair = events.find((e) => e.phase === "repair");
-    let phase: Phase = "review";
+    let phase: Phase = "invalidate";
     let status: KnowledgeAiStatus = "stale";
     let issues: ReviewIssue[] = [];
     let after: { title: string; summary: string } | null = null;
@@ -489,8 +576,9 @@ export class KnowledgeAiReviewService {
           ({ status, issues } = await this.review(
             target.item_id,
             { ...target.snapshot, ...repair.after },
-            target.source_text,
+            await this.sourceFor(target, signal),
             signal,
+            !!target.source_batch_id,
           ));
         } else if (initial) {
           phase = "repair";
@@ -529,11 +617,13 @@ export class KnowledgeAiReviewService {
             issues = initial.issues;
           } else status = "repair_pending";
         } else {
+          phase = "review";
           ({ status, issues } = await this.review(
             target.item_id,
             target.snapshot,
-            target.source_text,
+            await this.sourceFor(target, signal),
             signal,
+            !!target.source_batch_id,
           ));
           if (status === "fail" && run.auto_repair && mayRepair(issues))
             status = "repair_pending";
@@ -561,7 +651,14 @@ export class KnowledgeAiReviewService {
         [target.item_id, runId],
       );
       if (!current.rowCount) {
+        phase = "invalidate";
         status = "stale";
+        issues = [
+          {
+            code: "other",
+            detail: "审核期间知识点内容或发布状态已变更，请重新审核。",
+          },
+        ];
         after = null;
       }
       await tx.query(
@@ -573,7 +670,9 @@ export class KnowledgeAiReviewService {
           phase,
           phase === "review" && status === "repair_pending" ? "fail" : status,
           JSON.stringify(issues),
-          this.gateway?.runtime.model.id ?? null,
+          phase === "invalidate"
+            ? null
+            : (this.gateway?.runtime.model.id ?? null),
           { title: target.snapshot.title, summary: target.snapshot.summary },
           after,
         ],

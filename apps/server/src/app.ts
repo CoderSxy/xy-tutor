@@ -197,7 +197,10 @@ export function buildApp(deps: AppDependencies) {
         deps.database!,
         deps.gateway,
       );
-      const knowledgeAiReview = new KnowledgeAiReviewService(deps.database!, deps.gateway);
+      const knowledgeAiReview = new KnowledgeAiReviewService(deps.database!, deps.gateway, {
+        store: deps.fileStore,
+        ocr: deps.ocr,
+      });
       registerKnowledgeBase(
         scoped,
         new KnowledgeBaseService(deps.database!, jobs, !!deps.gateway, knowledgeEmbedding),

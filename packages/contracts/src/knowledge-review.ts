@@ -49,7 +49,7 @@ export type KnowledgeReviewEvent = {
   runId: string;
   itemId: string;
   title: string;
-  phase: "review" | "repair" | "recheck" | "adopt" | "error";
+  phase: "review" | "repair" | "recheck" | "adopt" | "error" | "invalidate";
   status: KnowledgeAiStatus;
   issues: ReviewIssue[];
   model: string | null;

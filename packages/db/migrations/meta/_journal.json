@@ -274,6 +274,13 @@
       "when": 1796367601000,
       "tag": "0038_knowledge_ai_review",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796367602000,
+      "tag": "0039_knowledge_review_invalidation",
+      "breakpoints": true
     }
   ]
 }

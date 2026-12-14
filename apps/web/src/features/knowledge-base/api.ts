@@ -24,9 +24,9 @@ export function useKnowledgeItems(query: {
   if (query.offset) params.set("offset", String(query.offset));
   if (query.q) params.set("q", query.q);
   params.set("limit", String(query.limit ?? 50));
-  return useRemote<KnowledgeItemList>(
-    `/api/admin/knowledge/items?${params.toString()}`,
-  );
+  const path = `/api/admin/knowledge/items?${params.toString()}`;
+  const remote = useRemote<KnowledgeItemList>(path);
+  return { ...remote, isCurrent: remote.forPath === path };
 }
 
 export function useKnowledgeBatch(batchId: string | undefined) {
