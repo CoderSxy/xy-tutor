@@ -1,5 +1,6 @@
 import {
   pgTable,
+  boolean,
   uuid,
   text,
   integer,
@@ -56,6 +57,8 @@ export const knowledgeParseRuns = pgTable(
       .notNull()
       .references(() => knowledgeBatches.id),
     extraPrompt: text("extra_prompt"),
+    autoAiReview: boolean("auto_ai_review").notNull().default(false),
+    reviewSourceText: text("review_source_text"),
     model: text(),
     status: text().notNull(),
     errorCode: text("error_code"),
@@ -119,6 +122,8 @@ export const knowledgeItemVersions = pgTable(
     document: jsonb(),
     documentText: text("document_text").notNull(),
     contentHash: text("content_hash").notNull(),
+    aiReviewRunId: uuid("ai_review_run_id"),
+    aiReviewItemId: uuid("ai_review_item_id"),
     publishedAt: timestamp("published_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -1,3 +1,8 @@
+import {
+  knowledgeAiStatuses,
+  type KnowledgeAiStatus,
+} from "../../../../../packages/contracts/src/knowledge-review.js";
+import { reviewProjection } from "./ai-review.js";
 import { z } from "zod";
 import { AppError } from "../../../../../packages/contracts/src/api.js";
 import type { Actor } from "../../../../../packages/contracts/src/domain.js";
@@ -37,6 +42,9 @@ type FileRow = {
 };
 
 type ItemRow = {
+  ai_status?: KnowledgeAiStatus;
+  ai_run_id?: string | null;
+  ai_issue_summary?: string | null;
   id: string;
   batch_id: string | null;
   parse_run_id: string | null;
@@ -56,6 +64,7 @@ type ItemRow = {
 export const listItemsQuery = z
   .object({
     status: z.enum(KNOWLEDGE_ITEM_STATUSES).optional(),
+    aiStatus: z.enum(knowledgeAiStatuses).optional(),
     batchId: z.uuid().optional(),
     q: z.string().trim().min(1).max(255).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -119,6 +128,10 @@ function itemDTO(row: ItemRow): KnowledgeItemDTO {
     id: row.id,
     batchId: row.batch_id,
     parseRunId: row.parse_run_id,
+    aiStatus: row.ai_status ?? "unreviewed",
+    aiRunId: row.ai_run_id ?? null,
+    aiIssueSummary:
+      row.ai_status === "stale" ? null : (row.ai_issue_summary ?? null),
     document: row.document,
     versionId: row.current_version_id,
     title: row.title,
@@ -208,9 +221,9 @@ export class KnowledgeBaseService {
       const run = (
         await tx.query<{ id: string }>(
           this.modelConfigured
-            ? "INSERT INTO knowledge_parse_runs(batch_id,extra_prompt,status) VALUES($1,$2,'queued') RETURNING id"
-            : "INSERT INTO knowledge_parse_runs(batch_id,extra_prompt,status,error_code,completed_at) VALUES($1,$2,'failed','MODEL_NOT_CONFIGURED',now()) RETURNING id",
-          [batch.id, v.extraPrompt ?? null],
+            ? "INSERT INTO knowledge_parse_runs(batch_id,extra_prompt,auto_ai_review,status) VALUES($1,$2,$3,'queued') RETURNING id"
+            : "INSERT INTO knowledge_parse_runs(batch_id,extra_prompt,auto_ai_review,status,error_code,completed_at) VALUES($1,$2,$3,'failed','MODEL_NOT_CONFIGURED',now()) RETURNING id",
+          [batch.id, v.extraPrompt ?? null, v.autoAiReview ?? false],
         )
       ).rows[0]!;
       if (this.modelConfigured)
@@ -300,6 +313,7 @@ export class KnowledgeBaseService {
     actor: Actor,
     query: {
       status?: KnowledgeItemStatus;
+      aiStatus?: KnowledgeAiStatus;
       batchId?: string;
       q?: string;
       limit: number;
@@ -311,11 +325,11 @@ export class KnowledgeBaseService {
     const params: unknown[] = [];
     if (query.status) {
       params.push(query.status);
-      filters.push(`status=$${params.length}`);
+      filters.push(`i.status=$${params.length}`);
     }
     if (query.batchId) {
       params.push(query.batchId);
-      filters.push(`batch_id=$${params.length}`);
+      filters.push(`i.batch_id=$${params.length}`);
     }
     if (query.q) {
       params.push(`%${escapeLike(query.q)}%`);
@@ -323,17 +337,23 @@ export class KnowledgeBaseService {
         `(title ILIKE $${params.length} ESCAPE '\\' OR summary ILIKE $${params.length} ESCAPE '\\')`,
       );
     }
+    if (query.aiStatus) {
+      params.push(query.aiStatus);
+      filters.push(
+        `coalesce(review.ai_status, 'unreviewed')=$${params.length}`,
+      );
+    }
     const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
     const total = (
       await this.db.pool.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM knowledge_items ${where}`,
+        `SELECT count(*)::int AS n FROM knowledge_items i ${reviewProjection} ${where}`,
         params,
       )
     ).rows[0]!.n;
     const rows = await this.db.pool.query<ItemRow>(
-      `SELECT *
-       FROM knowledge_items ${where}
-       ORDER BY updated_at DESC, id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      `SELECT i.*, review.ai_status, review.ai_run_id, review.ai_issue_summary
+       FROM knowledge_items i ${reviewProjection} ${where}
+       ORDER BY i.updated_at DESC, i.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, query.limit, query.offset],
     );
     return { items: rows.rows.map(itemDTO), total };
@@ -485,7 +505,11 @@ export class KnowledgeBaseService {
     });
   }
 
-  async publishItems(actor: Actor, ids: string[]): Promise<KnowledgeItemDTO[]> {
+  async publishItems(
+    actor: Actor,
+    ids: string[],
+    note?: string,
+  ): Promise<KnowledgeItemDTO[]> {
     requireAdmin(actor);
     const unique = [...new Set(ids)];
     return inTransaction(this.db, async (tx) => {
@@ -499,11 +523,38 @@ export class KnowledgeBaseService {
         throw new AppError("NOT_FOUND", 404, "知识点不存在");
       if (rows.some((row) => row.status !== "pending_review"))
         throw new AppError("CONFLICT", 409, "只有待确认的知识点可以发布");
+      const decisions = await tx.query<{
+        id: string;
+        aiStatus: KnowledgeAiStatus | null;
+        aiRunId: string | null;
+        aiItemId: string | null;
+        aiEventId: string | null;
+        previousVersionId: string | null;
+      }>(
+        `SELECT i.id,review.ai_status AS "aiStatus",review.ai_run_id AS "aiRunId",
+                review.ai_item_id AS "aiItemId",i.current_version_id AS "previousVersionId",
+                (SELECT e.id FROM knowledge_review_events e
+                 WHERE e.run_id=review.ai_run_id AND e.item_id=review.ai_item_id AND e.phase<>'adopt'
+                 ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS "aiEventId"
+         FROM knowledge_items i ${reviewProjection} WHERE i.id=ANY($1::uuid[])`,
+        [unique],
+      );
+      const decisionById = new Map(
+        decisions.rows.map((decision) => [decision.id, decision]),
+      );
       const byId = new Map(rows.map((row) => [row.id, row]));
       const replaced = new Set<string>();
       const published: KnowledgeItemDTO[] = [];
       for (const id of unique) {
         const candidate = byId.get(id)!;
+        const decision = decisionById.get(id);
+        const reviewed =
+          decision?.aiStatus &&
+          ["pass", "fail", "needs_human", "repair_ready"].includes(
+            decision.aiStatus,
+          )
+            ? decision
+            : undefined;
         const targetId = await replacementTarget(tx, candidate, replaced);
         if (targetId) {
           const updated = (
@@ -523,7 +574,13 @@ export class KnowledgeBaseService {
             [candidate.id],
           );
           replaced.add(targetId);
-          updated.current_version_id = await this.publishVersion(tx, targetId);
+          updated.current_version_id = await this.publishVersion(
+            tx,
+            targetId,
+            candidate.document !== null || updated.document === null
+              ? reviewed
+              : undefined,
+          );
           published.push(itemDTO(updated));
           continue;
         }
@@ -533,19 +590,43 @@ export class KnowledgeBaseService {
             [candidate.id],
           )
         ).rows[0]!;
-        updated.current_version_id = await this.publishVersion(tx, id);
+        updated.current_version_id = await this.publishVersion(
+          tx,
+          id,
+          reviewed,
+        );
         published.push(itemDTO(updated));
       }
       await tx.query(
         "INSERT INTO audit_events(actor_id,action,details) VALUES($1,'knowledge.item.publish',$2)",
-        [actor.userId, JSON.stringify({ itemIds: unique })],
+        [
+          actor.userId,
+          JSON.stringify({
+            itemIds: unique,
+            decisions: decisions.rows,
+            published: published.map(({ id, versionId }) => ({
+              id,
+              versionId,
+            })),
+            ...(note ? { note } : {}),
+          }),
+        ],
       );
       return published;
     });
   }
 
-  private async publishVersion(tx: PoolClient, id: string) {
+  private async publishVersion(
+    tx: PoolClient,
+    id: string,
+    review?: { aiRunId: string | null; aiItemId: string | null },
+  ) {
     const version = await snapshotKnowledge(tx, id);
+    if (review?.aiRunId && review.aiItemId)
+      await tx.query(
+        "UPDATE knowledge_item_versions SET ai_review_run_id=$2,ai_review_item_id=$3 WHERE id=$1",
+        [version, review.aiRunId, review.aiItemId],
+      );
     await this.semantic?.enqueue(tx, id, version);
     return version;
   }

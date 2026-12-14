@@ -267,6 +267,13 @@
       "when": 1796367600000,
       "tag": "0037_question_bank_ai_review",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796367601000,
+      "tag": "0038_knowledge_ai_review",
+      "breakpoints": true
     }
   ]
 }
